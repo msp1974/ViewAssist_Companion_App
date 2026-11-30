@@ -2,6 +2,7 @@ package com.msp1974.vacompanion.players
 
 import android.annotation.SuppressLint
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
 import android.net.Uri
@@ -17,7 +18,11 @@ import androidx.media3.common.Player
 import androidx.media3.common.audio.AudioFocusRequestCompat
 import androidx.media3.common.audio.AudioManagerCompat
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioTrackBufferSizeProvider
 import com.msp1974.vacompanion.audio.AudioOutputRouter
 import com.msp1974.vacompanion.device.DeviceManager
 import com.msp1974.vacompanion.utils.Event
@@ -71,14 +76,37 @@ class AlarmService : Service(), EventListener {
         return START_NOT_STICKY
     }
 
+    // Same cap as MusicPlayerService: ExoPlayer's default ~750ms AudioTrack buffer, on top of the
+    // tracks this process already keeps alive (preloaded sound effects), can exceed AudioFlinger's
+    // small per-process buffer pool on low-memory devices such as the Echo Show 5, so the track
+    // dies and cannot be recreated (createTrack error -12).
+    private fun createRenderersFactory() = object : DefaultRenderersFactory(this) {
+        override fun buildAudioSink(
+            context: Context,
+            enableFloatOutput: Boolean,
+            enableAudioTrackPlaybackParams: Boolean,
+        ): AudioSink = DefaultAudioSink.Builder(context)
+            .setEnableFloatOutput(enableFloatOutput)
+            .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+            .setAudioTrackBufferSizeProvider(
+                DefaultAudioTrackBufferSizeProvider.Builder()
+                    .setMaxPcmBufferDurationUs(400_000)
+                    .build()
+            )
+            .build()
+    }
+
     private fun createPlayer(): ExoPlayer {
-        val player = ExoPlayer.Builder(this).build()
+
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_ALARM)
-            .setContentType(C.AUDIO_CONTENT_TYPE_SONIFICATION)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
-        player.setAudioAttributes(audioAttributes, false)
-        player.setPreferredAudioDevice(AudioOutputRouter.resolvePreferredDevice(this, config))
+        val player = ExoPlayer.Builder(this, createRenderersFactory())
+            .setAudioAttributes(audioAttributes, false)
+            .build().apply {
+                setPreferredAudioDevice(AudioOutputRouter.resolvePreferredDevice(this@AlarmService, config))
+            }
         player.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 Timber.e("Alarm player error: $error")
