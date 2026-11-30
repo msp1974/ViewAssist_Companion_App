@@ -30,6 +30,12 @@ class SoundEffectsPlayer(val context: Context, val config: APPConfig) : EventLis
     private val players = mutableMapOf<Int, ExoPlayer>()
     private val uriPlayers = mutableMapOf<Uri, ExoPlayer>()
     private var activeAdhocPlayer: ExoPlayer? = null
+
+    // Preloaded players that have not played yet. On some devices (Echo Show 5) the AudioTrack a
+    // preloaded player pre-rolls into is invalidated as it is created and never recovers: the
+    // first play runs to the end in ExoPlayer but nothing reaches the output. Playing again
+    // works, because by then the track has been recreated, so the first play rebuilds it.
+    private val unplayed = mutableSetOf<ExoPlayer>()
     private val _state = MutableStateFlow(Player.STATE_IDLE)
     val state: StateFlow<Int> = _state
 
@@ -63,6 +69,7 @@ class SoundEffectsPlayer(val context: Context, val config: APPConfig) : EventLis
                 val player = createPlayer(uri)
                 player.prepare()
                 uriPlayers[uri] = player
+                unplayed.add(player)
             }
         } catch (ex: Exception) {
             ex.printStackTrace()
@@ -71,7 +78,7 @@ class SoundEffectsPlayer(val context: Context, val config: APPConfig) : EventLis
 
     suspend fun unload(uri: Uri) {
         withContext(Dispatchers.Main) {
-            uriPlayers[uri]?.release()
+            uriPlayers[uri]?.let { unplayed.remove(it); it.release() }
             uriPlayers.remove(uri)
         }
     }
@@ -140,6 +147,11 @@ class SoundEffectsPlayer(val context: Context, val config: APPConfig) : EventLis
                     // longer matches is ignored, leaving the sound on the new default (the
                     // speaker). Resolve it again now so the selected output is always honoured.
                     player.setPreferredAudioDevice(AudioOutputRouter.resolvePreferredDevice(context, config))
+                    if (unplayed.remove(player) && player.playerError == null) {
+                        // Drops the pre-rolled AudioTrack and decodes into a fresh one.
+                        player.stop()
+                        player.prepare()
+                    }
                     player.seekTo(0)
                     player.play()
                 } else {
@@ -205,6 +217,7 @@ class SoundEffectsPlayer(val context: Context, val config: APPConfig) : EventLis
             players.clear()
             uriPlayers.values.forEach { it.release() }
             uriPlayers.clear()
+            unplayed.clear()
             activeAdhocPlayer?.release()
             activeAdhocPlayer = null
         }
