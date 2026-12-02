@@ -8,6 +8,7 @@ import com.msp1974.vacompanion.wakeword.microwakeword.MicroWakeWordEngine
 import com.msp1974.vacompanion.wakeword.microwakeword.providers.MicroWakeWordAssetProvider
 import com.msp1974.vacompanion.wakeword.models.WakeWordWithId
 import com.msp1974.vacompanion.wakeword.openwakeword.OpenWakeWordEngine
+import com.msp1974.vacompanion.wakeword.pryon.PryonWakeWordEngine
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import timber.log.Timber
@@ -84,6 +85,16 @@ open class WakeWordEngine(
                     availableWakeWords = availableWakeWords,
                     audio = audio,
                     detectionCooldownMs = 1500L,
+                    muted = requestedMuted
+                )
+            }
+            WakeWordEngineModel.PRYON -> {
+                return PryonWakeWordEngine(
+                    context = context,
+                    deviceManager = deviceManager,
+                    activeWakeWords = activeWakeWords,
+                    availableWakeWords = availableWakeWords,
+                    audio = audio,
                     muted = requestedMuted
                 )
             }
