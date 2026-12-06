@@ -181,14 +181,19 @@ class PryonWakeWordEngine(
                                 val score = obj["score"]?.jsonPrimitive?.floatOrNull ?: 0f
                                 val accepted = obj["accepted"]?.jsonPrimitive?.booleanOrNull ?: false
                                 if (keyword.equals("STOP", ignoreCase = true)) {
-                                    if (accepted) {
+                                    // Require a high confidence score for STOP so TTS speaker
+                                    // playback without hardware AEC doesn't false-trigger an
+                                    // interruption, while a clear spoken "stop" still works.
+                                    val stopThreshold = maxOf(config.wakeWordThreshold + 0.20f, 0.80f).coerceAtMost(0.95f)
+                                    Timber.d("pryond STOP candidate: score=$score, threshold=$stopThreshold, accepted=$accepted")
+                                    if (accepted && score >= stopThreshold) {
                                         emit(
                                             AudioResult.StopDetected(
                                                 WakeWordDetection(
                                                     wakeWordId = "stop",
                                                     wakeWord = "stop",
                                                     detected = true,
-                                                    score = maxOf(score, config.wakeWordThreshold),
+                                                    score = score,
                                                     timestamp = frameTimestamp
                                                 )
                                             )
@@ -201,7 +206,7 @@ class PryonWakeWordEngine(
                                                 wakeWordId = model.lowercase(),
                                                 wakeWord = keyword.lowercase(),
                                                 detected = true,
-                                                score = maxOf(score, config.wakeWordThreshold),
+                                                score = score,
                                                 timestamp = frameTimestamp
                                             )
                                         )
