@@ -2,6 +2,8 @@
 
 import asyncio
 import logging
+from contextvars import ContextVar
+from inspect import Parameter, signature
 from pathlib import Path
 from typing import Any, Final
 
@@ -11,6 +13,7 @@ from wyoming.handle import Handled
 from wyoming.info import Describe, Info
 from wyoming.pipeline import PipelineStage, RunPipeline
 from wyoming.satellite import RunSatellite
+from wyoming.wake import Detection
 
 from homeassistant.components import assist_pipeline, ffmpeg, intent
 from homeassistant.components.assist_pipeline import PipelineEvent
@@ -38,6 +41,7 @@ from .const import (
     LOGS_PATH,
     MIN_APK_VERSION,
     SAMPLE_CHANNELS,
+    SAMPLE_RATE,
     SAMPLE_WIDTH,
 )
 from .custom import (
@@ -55,6 +59,11 @@ from .custom import (
 from .devices import VASatelliteDevice
 from .entity import VASatelliteEntity
 
+try:
+    from homeassistant.components import voice_support
+except ImportError:
+    voice_support = None
+
 _LOGGER = logging.getLogger(__name__)
 
 _RECONNECT_SECONDS: Final = 10
@@ -63,6 +72,18 @@ _TTS_SAMPLE_RATE: Final = 22050
 _ANNOUNCE_CHUNK_BYTES: Final = 2048  # 1024 samples
 _HA_START_TIMEOUT_SECONDS: Final = 30  # fallback if HA never reports started
 _TTS_TIMEOUT_EXTRA: Final = 1.0  # matches HA wyoming fallback idle timer
+_WAKE_WORD_AUDIO_EVENT: Final = "wake-word-audio"
+_MAX_WAKE_AUDIO_SAMPLES: Final = 2 * SAMPLE_RATE
+_WAKE_AUDIO_BOUNDARY: ContextVar[tuple[VAAsyncTcpClient, int] | None] = ContextVar(
+    "vaca_wake_audio_boundary", default=None
+)
+_WAKE_AUDIO_PARAMETER = signature(
+    WyomingAssistSatellite.async_accept_pipeline_from_satellite
+).parameters.get("wake_word_audio_ms")
+_SUPPORTS_WAKE_AUDIO = _WAKE_AUDIO_PARAMETER is not None and (
+    _WAKE_AUDIO_PARAMETER.kind
+    in (Parameter.KEYWORD_ONLY, Parameter.POSITIONAL_OR_KEYWORD)
+)
 
 
 async def async_setup_entry(
@@ -122,9 +143,108 @@ class ViewAssistSatelliteEntity(WyomingAssistSatellite, VASatelliteEntity):
 
         # Incremented on every pipeline run so stale TTS timeouts can be ignored
         self._pipeline_run_count = 0
+        self._reset_wake_audio()
+
+    async def async_added_to_hass(self) -> None:
+        """Watch for changes to HA's wake word verification support."""
+        if _SUPPORTS_WAKE_AUDIO and callable(
+            subscribe := getattr(voice_support, "async_on_wake_words_changed", None)
+        ):
+            self.async_on_remove(
+                subscribe(self.hass, self._schedule_wake_audio_refresh)
+            )
+        await super().async_added_to_hass()
+
+    def _reset_wake_audio(self) -> None:
+        """Forget negotiation and pending run data for this connection."""
+        self._wake_audio_active = False
+        self._wake_audio_capable = False
+        self._wake_audio_models: tuple[str, ...] = ()
+        self._wake_audio_sent: tuple[str, ...] | None = None
+        self._wake_audio_advertised: set[str] = set()
+        self._wake_audio_detection: str | None = None
+        self._pending_wake_audio: tuple[str, int] | None = None
+        self._wake_audio_run = False
+
+    @callback
+    def _schedule_wake_audio_refresh(self) -> None:
+        """Refresh negotiation on the active satellite connection."""
+        if (
+            _SUPPORTS_WAKE_AUDIO
+            and self._wake_audio_active
+            and (client := self._client) is not None
+        ):
+            self.config_entry.async_create_background_task(
+                self.hass,
+                self._async_refresh_wake_audio(client),
+                "refresh satellite wake word audio support",
+            )
+
+    async def _async_refresh_wake_audio(self, client: VAAsyncTcpClient) -> None:
+        """Advertise the currently verifiable phrases to this app."""
+        verifies = getattr(voice_support, "async_verifies_wake_word", None)
+        if (
+            client is not self._client
+            or not self._wake_audio_active
+            or not client.can_write_event()
+            or not callable(verifies)
+            or (not self._wake_audio_capable and self._wake_audio_sent is None)
+        ):
+            return
+
+        phrases = tuple(
+            phrase
+            for phrase in self._wake_audio_models
+            if self._wake_audio_capable and verifies(self.hass, phrase)
+        )
+        if phrases == self._wake_audio_sent:
+            return
+
+        # A run sent before a revocation reaches the app still carries a prefix.
+        self._wake_audio_advertised.update(phrase.casefold() for phrase in phrases)
+        self._wake_audio_sent = phrases
+        await client.write_event(
+            CustomEvent(_WAKE_WORD_AUDIO_EVENT, {"phrases": list(phrases)}).event()
+        )
+
+    def _capture_wake_audio(self, event: Event) -> None:
+        """Capture the boundary from a spoken wake and its matching run request."""
+        self._pending_wake_audio = None
+        data = event.data or {}
+        if Detection.is_type(event.type):
+            self._wake_audio_run = False
+            name = data.get("name")
+            self._wake_audio_detection = name if isinstance(name, str) else None
+        elif RunPipeline.is_type(event.type):
+            detection, self._wake_audio_detection = self._wake_audio_detection, None
+            wake_audio = data.get("wake_word_audio")
+            if (
+                detection is None
+                or not isinstance(wake_audio, dict)
+                or wake_audio.get("phrase") != detection
+                or detection.strip().casefold() not in self._wake_audio_advertised
+                or data.get("start_stage") != PipelineStage.ASR
+                or data.get("end_stage") != PipelineStage.TTS
+                or data.get("restart_on_end") is not False
+            ):
+                return
+
+            samples = wake_audio.get("boundary_samples")
+            if (
+                type(samples) is int
+                and SAMPLE_RATE // 1000 <= samples <= _MAX_WAKE_AUDIO_SAMPLES
+            ):
+                self._pending_wake_audio = (detection, samples * 1000 // SAMPLE_RATE)
+        elif (
+            AudioStart.is_type(event.type)
+            or AudioChunk.is_type(event.type)
+            or AudioStop.is_type(event.type)
+        ):
+            self._wake_audio_detection = None
 
     async def on_restart(self) -> None:
         """Block until pipeline loop will be restarted."""
+        self._reset_wake_audio()
         _LOGGER.debug(
             "Satellite %s has been disconnected. Reconnecting in %s second(s)",
             self.entity_id.replace("assist_satellite.", ""),
@@ -150,6 +270,9 @@ class ViewAssistSatelliteEntity(WyomingAssistSatellite, VASatelliteEntity):
             await self._client.write_event(Capabilities().event())
 
         elif RunSatellite().is_type(event.type):
+            if self._client is not None and self._client.can_write_event():
+                self._wake_audio_active = True
+                self._schedule_wake_audio_refresh()
             # Don't block the satellite loop while waiting for HA to start
             self.config_entry.async_create_background_task(
                 self.hass,
@@ -283,14 +406,34 @@ class ViewAssistSatelliteEntity(WyomingAssistSatellite, VASatelliteEntity):
         await self._async_send_full_settings()
 
     @callback
-    def on_receive_event_callback(self, event: Event) -> tuple[bool, Event | None]:
+    def on_receive_event_callback(
+        self, event: Event | None
+    ) -> tuple[bool, Event | None]:
         """Handle received custom events."""
-        if event and AudioStop.is_type(event.type):
+        if event is None:
+            self._reset_wake_audio()
+            return True, None
+
+        if self._wake_audio_advertised:
+            self._capture_wake_audio(event)
+
+        if (
+            self._wake_audio_run
+            and not self._is_pipeline_running
+            and AudioChunk.is_type(event.type)
+        ):
+            # Trailing PCM after a rejected wake must not trigger Wyoming's
+            # implicit pipeline start while it still holds the detection.
+            return False, None
+
+        if AudioStop.is_type(event.type):
             self.stream_tts = False
             return not self.stream_tts, event
 
-        if event and Capabilities.is_type(event.type):
+        if Capabilities.is_type(event.type):
             self.device.capabilities = event.data
+            self._wake_audio_capable = (event.data or {}).get("wake_word_audio") is True
+            self._schedule_wake_audio_refresh()
             async_dispatcher_send(
                 self.hass,
                 f"{DOMAIN}_{self.device.device_id}_capabilities_update",
@@ -298,8 +441,17 @@ class ViewAssistSatelliteEntity(WyomingAssistSatellite, VASatelliteEntity):
             )
             return False, None
 
-        if event and Info.is_type(event.type):
+        if Info.is_type(event.type):
             self.device.info = Info.from_event(event)
+            self._wake_audio_models = tuple(
+                dict.fromkeys(
+                    phrase
+                    for service in self.device.info.wake or ()
+                    for model in service.models
+                    if (phrase := (model.phrase or "").strip() or model.name.strip())
+                )
+            )
+            self._schedule_wake_audio_refresh()
             async_dispatcher_send(
                 self.hass,
                 f"{DOMAIN}_{self.device.device_id}_info_update",
@@ -307,7 +459,7 @@ class ViewAssistSatelliteEntity(WyomingAssistSatellite, VASatelliteEntity):
             )
             return False, None
 
-        if event and CustomEvent.is_type(event.type):
+        if CustomEvent.is_type(event.type):
             # Custom event
             evt = CustomEvent.from_event(event)
 
@@ -358,18 +510,25 @@ class ViewAssistSatelliteEntity(WyomingAssistSatellite, VASatelliteEntity):
             self.service.host,
             self.service.port,
         )
-        self._client = VAAsyncTcpClient(
+        def receive_event(event: Event | None) -> tuple[bool, Event | None]:
+            if self._client is client:
+                return self.on_receive_event_callback(event)
+            return True, None
+
+        client = VAAsyncTcpClient(
             self.service.host,
             self.service.port,
             before_send_callback=self.on_before_send_event_callback,
             after_send_callback=self.on_after_send_event_callback,
-            on_receive_callback=self.on_receive_event_callback,
+            on_receive_callback=receive_event,
         )
-        await self._client.connect()
+        self._client = client
+        await client.connect()
         self._set_connected(True)
 
     async def _disconnect(self) -> None:
         """Disconnect from satellite and update connected state."""
+        self._reset_wake_audio()
         try:
             await super()._disconnect()
         finally:
@@ -457,6 +616,14 @@ class ViewAssistSatelliteEntity(WyomingAssistSatellite, VASatelliteEntity):
                         event.data,
                     )
 
+        if event.type == assist_pipeline.PipelineEventType.WAKE_WORD_END and event.data:
+            output = event.data.get("wake_word_output") or {}
+            if "wake_word_audio_ms" in output and "wake_word_id" not in output:
+                # The app already reported this detection. Wyoming's handler
+                # expects the ID from a server-side wake word detector.
+                self._wake_word_detected = True
+                return
+
         super().on_pipeline_event(event)
 
     def _run_pipeline_once(
@@ -464,7 +631,42 @@ class ViewAssistSatelliteEntity(WyomingAssistSatellite, VASatelliteEntity):
     ) -> None:
         """Run a pipeline once, tracking the run for TTS timeout handling."""
         self._pipeline_run_count += 1
-        super()._run_pipeline_once(run_pipeline, wake_word_phrase)
+        wake_audio, self._pending_wake_audio = self._pending_wake_audio, None
+        boundary = None
+        if (
+            wake_audio is not None
+            and self._wake_audio_active
+            and (client := self._client) is not None
+            and wake_word_phrase == wake_audio[0]
+            and run_pipeline.start_stage == PipelineStage.ASR
+            and run_pipeline.end_stage == PipelineStage.TTS
+            and not run_pipeline.restart_on_end
+        ):
+            boundary = (client, wake_audio[1])
+        self._wake_audio_run = boundary is not None
+
+        # Wyoming schedules the accept coroutine synchronously. Only that
+        # task inherits the boundary, even if HA cancels an earlier run.
+        token = _WAKE_AUDIO_BOUNDARY.set(boundary)
+        try:
+            super()._run_pipeline_once(run_pipeline, wake_word_phrase)
+        finally:
+            _WAKE_AUDIO_BOUNDARY.reset(token)
+
+    async def async_accept_pipeline_from_satellite(
+        self, *args: Any, **kwargs: Any
+    ) -> None:
+        """Pass the negotiated boundary through to HA when supported."""
+        if (boundary := _WAKE_AUDIO_BOUNDARY.get()) is not None:
+            _WAKE_AUDIO_BOUNDARY.set(None)
+            client, boundary_ms = boundary
+            if (
+                _SUPPORTS_WAKE_AUDIO
+                and self._wake_audio_active
+                and self._client is client
+            ):
+                kwargs.setdefault("wake_word_audio_ms", boundary_ms)
+        await super().async_accept_pipeline_from_satellite(*args, **kwargs)
 
     async def _tts_timeout(
         self, timeout_seconds: float, run_loop_id: str | None
