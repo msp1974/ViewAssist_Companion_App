@@ -163,6 +163,9 @@
             },
             "bump_sensitivity": {
                 "name": "Bump sensitivity"
+            },
+            "thinking_delay": {
+                "name": "Thinking sound delay"
             }
         },
         "select": {
@@ -254,6 +257,12 @@
                     "180": "180",
                     "270": "270"
                 }
+            },
+            "thinking_sound": {
+                "name": "Thinking sound"
+            },
+            "thinking_intro_sound": {
+                "name": "Thinking intro sound"
             }
         },
         "sensor": {
