@@ -40,6 +40,7 @@ async def async_setup_entry(
 
     entities = [
         WyomingGestureEvent(device),
+        WyomingWakeWordEvent(device),
     ]
     if device.has_proximity_sensor():
         entities.append(WyomingProximityEvent(device))
@@ -154,3 +155,59 @@ class WyomingProximityEvent(VASatelliteEntity, EventEntity):
             },
         )
         self.async_write_ha_state()
+
+
+class WyomingWakeWordEvent(VASatelliteEntity, EventEntity):
+    """Wake word heard by the satellite: a detection, or a near miss under the threshold.
+
+    Sent by companion apps that report them (status wake_word_detection and
+    wake_word_near_miss); older apps never trigger it. The score, threshold and
+    calibrated level help tune the wake word threshold on real use.
+    """
+
+    _listener_class = "status_update"
+    entity_description = EventEntityDescription(
+        key="wake_word",
+        translation_key="wake_word",
+        icon="mdi:account-voice",
+    )
+    _attr_event_types = ["detected", "near_miss"]
+
+    async def async_added_to_hass(self) -> None:
+        """Call when entity about to be added to hass."""
+        await super().async_added_to_hass()
+
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass,
+                f"{DOMAIN}_{self._device.device_id}_{self._listener_class}",
+                self._async_handle_status,
+            )
+        )
+
+    @callback
+    def _async_handle_status(self, data: dict[str, Any]) -> None:
+        """Trigger on a wake word detection or near miss in a status update."""
+        for key, event_type in (
+            ("wake_word_detection", "detected"),
+            ("wake_word_near_miss", "near_miss"),
+        ):
+            if isinstance(info := data.get(key), dict):
+                _LOGGER.debug("Wake word %s: %s", event_type, info)
+                self._trigger_event(
+                    event_type,
+                    {
+                        k: info.get(k)
+                        for k in (
+                            "wake_word",
+                            "wake_word_id",
+                            "score",
+                            "threshold",
+                            "level",
+                            "answered",
+                            "timestamp",
+                        )
+                        if k in info
+                    },
+                )
+                self.async_write_ha_state()

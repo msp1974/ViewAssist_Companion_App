@@ -110,6 +110,17 @@
             }
         },
         "event": {
+            "wake_word": {
+                "name": "Wake word",
+                "state_attributes": {
+                    "event_type": {
+                        "state": {
+                            "detected": "Detected",
+                            "near_miss": "Near miss"
+                        }
+                    }
+                }
+            },
             "gesture": {
                 "name": "Gesture"
             },
