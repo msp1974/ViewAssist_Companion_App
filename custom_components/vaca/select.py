@@ -58,6 +58,8 @@ async def async_setup_entry(
         WyomingSatelliteWakeWordEngineSelect(device),
         WyomingSatelliteWakeWordSelect(device),
         WyomingSatelliteWakeWordSoundSelect(device),
+        WyomingSatelliteThinkingSoundSelect(device),
+        WyomingSatelliteThinkingIntroSoundSelect(device),
         WyomingSatelliteAlarmSoundSelect(device),
         WyomingSatelliteScreenTimeoutSelect(device),
         WyomingSatelliteScreenOrientationModeSelect(device),
@@ -329,6 +331,28 @@ class WyomingSatelliteWakeWordSoundSelect(BaseFeedbackSelectEntity):
     def _option_setting_value_convert(self, setting_value: str) -> str:
         """Convert the setting value to the format expected by the device."""
         return setting_value.lower().replace("_", " ").title()
+
+
+class WyomingSatelliteThinkingSoundSelect(WyomingSatelliteWakeWordSoundSelect):
+    """Entity to represent the sound looped while the assistant works out its answer."""
+
+    entity_description = SelectEntityDescription(
+        key="thinking_sound",
+        translation_key="thinking_sound",
+        entity_category=EntityCategory.CONFIG,
+        icon="mdi:timer-sand",
+    )
+
+
+class WyomingSatelliteThinkingIntroSoundSelect(WyomingSatelliteWakeWordSoundSelect):
+    """Entity to represent the sound played once before the thinking sound loop."""
+
+    entity_description = SelectEntityDescription(
+        key="thinking_intro_sound",
+        translation_key="thinking_intro_sound",
+        entity_category=EntityCategory.CONFIG,
+        icon="mdi:account-voice",
+    )
 
 
 class WyomingSatelliteScreenTimeoutSelect(BaseFeedbackSelectEntity):
