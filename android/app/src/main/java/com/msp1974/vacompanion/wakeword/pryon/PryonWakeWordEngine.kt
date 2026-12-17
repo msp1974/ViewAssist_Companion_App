@@ -12,6 +12,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -91,7 +92,6 @@ class PryonWakeWordEngine(
             flow {
                 var socket: LocalSocket? = null
                 val lines = Channel<String>(Channel.UNLIMITED)
-                var readerJob: kotlinx.coroutines.Job? = null
                 try {
                     val modelsCsv = resolveModels(_activeWakeWords.value)
                     Timber.i("Connecting to pryond for models: $modelsCsv")
@@ -109,89 +109,108 @@ class PryonWakeWordEngine(
                     val hello = withContext(Dispatchers.IO) { reader.readLine() }
                     Timber.d("pryond hello: $hello")
 
-                    // Start background reader for started/detection events
-                    readerJob = kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
-                        try {
-                            while (true) {
-                                val line = reader.readLine() ?: break
-                                lines.trySend(line)
+                    coroutineScope {
+                        // Structured reader job: if pryond closes the socket or dies while
+                        // idle, throwing here immediately cancels audio.collect and triggers recovery.
+                        launch(Dispatchers.IO) {
+                            try {
+                                while (true) {
+                                    val line = reader.readLine() ?: break
+                                    lines.trySend(line)
+                                }
+                                throw IllegalStateException("pryond closed connection unexpectedly")
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                throw IllegalStateException("pryond reader failed: ${e.message}", e)
+                            } finally {
+                                lines.close()
                             }
-                        } catch (_: Exception) {
-                        } finally {
-                            lines.close()
-                        }
-                    }
-
-                    // Send Start frame
-                    withContext(Dispatchers.IO) {
-                        writeFrame(out, 'S', modelsCsv.toByteArray(Charsets.UTF_8))
-                    }
-
-                    // Wait for started event
-                    var started = false
-                    for (line in lines) {
-                        val obj = runCatching { Json.parseToJsonElement(line).jsonObject }.getOrNull() ?: continue
-                        val ev = obj["event"]?.jsonPrimitive?.content
-                        if (ev == "started") {
-                            started = true
-                            break
-                        } else if (ev == "error") {
-                            throw IllegalStateException("pryond error: ${obj["message"]?.jsonPrimitive?.content}")
-                        }
-                    }
-                    if (!started) throw IllegalStateException("pryond closed before starting")
-
-                    emit(AudioResult.EngineStatus("Started"))
-
-                    val byteBuf = ByteBuffer.allocate(2048).order(ByteOrder.LITTLE_ENDIAN)
-
-                    audio.collect { frame ->
-                        val frameTimestamp = System.currentTimeMillis()
-
-                        if (config.diagnosticsEnabled) {
-                            emit(AudioResult.AudioLevel(audioDSP.audioLevel(audioDSP.normaliseAudioBuffer(frame))))
-                        }
-                        if (config.recordingWakewordEnabled) {
-                            emit(AudioResult.Audio(frame, timestamp = frameTimestamp))
                         }
 
-                        // Send audio frame to pryond
-                        val needed = frame.size * 2
-                        val pcmBytes = if (needed <= byteBuf.capacity()) {
-                            byteBuf.clear()
-                            byteBuf.asShortBuffer().put(frame)
-                            byteBuf.array().copyOf(needed)
-                        } else {
-                            ByteBuffer.allocate(needed).order(ByteOrder.LITTLE_ENDIAN).apply {
-                                asShortBuffer().put(frame)
-                            }.array()
-                        }
-
+                        // Send Start frame
                         withContext(Dispatchers.IO) {
-                            writeFrame(out, 'A', pcmBytes)
+                            writeFrame(out, 'S', modelsCsv.toByteArray(Charsets.UTF_8))
                         }
 
-                        // Drain any detection events from pryond
-                        while (true) {
-                            val line = lines.tryReceive().getOrNull() ?: break
+                        // Wait for started event
+                        var started = false
+                        for (line in lines) {
                             val obj = runCatching { Json.parseToJsonElement(line).jsonObject }.getOrNull() ?: continue
-                            if (obj["event"]?.jsonPrimitive?.content == "detection") {
-                                val model = obj["model"]?.jsonPrimitive?.content ?: continue
-                                val keyword = obj["keyword"]?.jsonPrimitive?.content ?: model
-                                val score = obj["score"]?.jsonPrimitive?.floatOrNull ?: 0f
-                                val accepted = obj["accepted"]?.jsonPrimitive?.booleanOrNull ?: false
-                                if (keyword.equals("STOP", ignoreCase = true)) {
-                                    // Require a high confidence score for STOP so TTS speaker
-                                    // playback without hardware AEC doesn't false-trigger an
-                                    // interruption, while a clear spoken "stop" still works.
-                                    val stopThreshold = maxOf(config.wakeWordThreshold + 0.20f, 0.80f).coerceAtMost(0.95f)
-                                    Timber.d("pryond STOP candidate: score=$score, threshold=$stopThreshold, accepted=$accepted")
-                                    if (accepted && score >= stopThreshold) {
+                            val ev = obj["event"]?.jsonPrimitive?.content
+                            if (ev == "started") {
+                                started = true
+                                break
+                            } else if (ev == "error") {
+                                throw IllegalStateException("pryond error: ${obj["message"]?.jsonPrimitive?.content}")
+                            }
+                        }
+                        if (!started) throw IllegalStateException("pryond closed before starting")
+
+                        emit(AudioResult.EngineStatus("Started"))
+
+                        val byteBuf = ByteBuffer.allocate(2048).order(ByteOrder.LITTLE_ENDIAN)
+
+                        audio.collect { frame ->
+                            val frameTimestamp = System.currentTimeMillis()
+
+                            if (config.diagnosticsEnabled) {
+                                emit(AudioResult.AudioLevel(audioDSP.audioLevel(audioDSP.normaliseAudioBuffer(frame))))
+                            }
+                            if (config.recordingWakewordEnabled) {
+                                emit(AudioResult.Audio(frame, timestamp = frameTimestamp))
+                            }
+
+                            // Send audio frame to pryond
+                            val needed = frame.size * 2
+                            val pcmBytes = if (needed <= byteBuf.capacity()) {
+                                byteBuf.clear()
+                                byteBuf.asShortBuffer().put(frame)
+                                byteBuf.array().copyOf(needed)
+                            } else {
+                                ByteBuffer.allocate(needed).order(ByteOrder.LITTLE_ENDIAN).apply {
+                                    asShortBuffer().put(frame)
+                                }.array()
+                            }
+
+                            withContext(Dispatchers.IO) {
+                                writeFrame(out, 'A', pcmBytes)
+                            }
+
+                            // Drain any detection events from pryond
+                            while (true) {
+                                val line = lines.tryReceive().getOrNull() ?: break
+                                val obj = runCatching { Json.parseToJsonElement(line).jsonObject }.getOrNull() ?: continue
+                                if (obj["event"]?.jsonPrimitive?.content == "detection") {
+                                    val model = obj["model"]?.jsonPrimitive?.content ?: continue
+                                    val keyword = obj["keyword"]?.jsonPrimitive?.content ?: model
+                                    val score = obj["score"]?.jsonPrimitive?.floatOrNull ?: 0f
+                                    val accepted = obj["accepted"]?.jsonPrimitive?.booleanOrNull ?: false
+                                    if (keyword.equals("STOP", ignoreCase = true)) {
+                                        // Require a high confidence score for STOP so TTS speaker
+                                        // playback without hardware AEC doesn't false-trigger an
+                                        // interruption, while a clear spoken "stop" still works.
+                                        val stopThreshold = maxOf(config.wakeWordThreshold + 0.20f, 0.80f).coerceAtMost(0.95f)
+                                        Timber.d("pryond STOP candidate: score=$score, threshold=$stopThreshold, accepted=$accepted")
+                                        if (accepted && score >= stopThreshold) {
+                                            emit(
+                                                AudioResult.StopDetected(
+                                                    WakeWordDetection(
+                                                        wakeWordId = "stop",
+                                                        wakeWord = "stop",
+                                                        detected = true,
+                                                        score = score,
+                                                        timestamp = frameTimestamp
+                                                    )
+                                                )
+                                            )
+                                        }
+                                    } else if (accepted) {
                                         emit(
-                                            AudioResult.StopDetected(
+                                            AudioResult.WakeDetected(
                                                 WakeWordDetection(
-                                                    wakeWordId = "stop",
-                                                    wakeWord = "stop",
+                                                    wakeWordId = model.lowercase(),
+                                                    wakeWord = keyword.lowercase(),
                                                     detected = true,
                                                     score = score,
                                                     timestamp = frameTimestamp
@@ -199,18 +218,6 @@ class PryonWakeWordEngine(
                                             )
                                         )
                                     }
-                                } else if (accepted) {
-                                    emit(
-                                        AudioResult.WakeDetected(
-                                            WakeWordDetection(
-                                                wakeWordId = model.lowercase(),
-                                                wakeWord = keyword.lowercase(),
-                                                detected = true,
-                                                score = score,
-                                                timestamp = frameTimestamp
-                                            )
-                                        )
-                                    )
                                 }
                             }
                         }
@@ -222,7 +229,6 @@ class PryonWakeWordEngine(
                     throw RuntimeException("PryonWakeWordEngine failed: ${e.message}", e)
                 } finally {
                     Timber.i("Stopping PryonWakeWordEngine")
-                    readerJob?.cancel()
                     lines.close()
                     runCatching { socket?.close() }
                     activeSocket = null
