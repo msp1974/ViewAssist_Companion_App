@@ -196,10 +196,9 @@ class PryonWakeWordEngine(
                                     val score = obj["score"]?.jsonPrimitive?.floatOrNull ?: 0f
                                     val accepted = obj["accepted"]?.jsonPrimitive?.booleanOrNull ?: false
                                     if (keyword.equals("STOP", ignoreCase = true)) {
-                                        // Pryon's standalone STOP scores ~0.20-0.41 (pryond accepts from 0.18).
-                                        // Require 0.28-0.45 so TTS speaker echo doesn't false-trigger while
-                                        // a spoken "stop" still works reliably.
-                                        val stopThreshold = maxOf(config.wakeWordThreshold * 0.45f, 0.28f).coerceAtMost(0.45f)
+                                        // Tie STOP threshold directly to wakeWordThreshold (scaled to
+                                        // Pryon's 0.18-0.45 standalone STOP score range).
+                                        val stopThreshold = (config.wakeWordThreshold * 0.50f).coerceIn(0.18f, 0.45f)
                                         Timber.d("pryond STOP candidate: score=$score, threshold=$stopThreshold, accepted=$accepted")
                                         if (accepted && score >= stopThreshold) {
                                             emit(
