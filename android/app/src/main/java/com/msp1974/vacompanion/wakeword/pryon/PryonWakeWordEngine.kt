@@ -150,9 +150,18 @@ class PryonWakeWordEngine(
                         emit(AudioResult.EngineStatus("Started"))
 
                         val byteBuf = ByteBuffer.allocate(2048).order(ByteOrder.LITTLE_ENDIAN)
+                        var lastAudioPlayerState: Int? = null
 
                         audio.collect { frame ->
                             val frameTimestamp = System.currentTimeMillis()
+
+                            val playerState = if (config.sendspinPlaying) 1 else 0
+                            if (playerState != lastAudioPlayerState) {
+                                lastAudioPlayerState = playerState
+                                withContext(Dispatchers.IO) {
+                                    writeFrame(out, 'P', "AudioPlayerState=$playerState".toByteArray(Charsets.UTF_8))
+                                }
+                            }
 
                             if (config.diagnosticsEnabled) {
                                 emit(AudioResult.AudioLevel(audioDSP.audioLevel(audioDSP.normaliseAudioBuffer(frame))))
@@ -187,10 +196,10 @@ class PryonWakeWordEngine(
                                     val score = obj["score"]?.jsonPrimitive?.floatOrNull ?: 0f
                                     val accepted = obj["accepted"]?.jsonPrimitive?.booleanOrNull ?: false
                                     if (keyword.equals("STOP", ignoreCase = true)) {
-                                        // Require a high confidence score for STOP so TTS speaker
-                                        // playback without hardware AEC doesn't false-trigger an
-                                        // interruption, while a clear spoken "stop" still works.
-                                        val stopThreshold = maxOf(config.wakeWordThreshold + 0.20f, 0.80f).coerceAtMost(0.95f)
+                                        // Pryon's standalone STOP scores ~0.20-0.41 (pryond accepts from 0.18).
+                                        // Require 0.28-0.45 so TTS speaker echo doesn't false-trigger while
+                                        // a spoken "stop" still works reliably.
+                                        val stopThreshold = maxOf(config.wakeWordThreshold * 0.45f, 0.28f).coerceAtMost(0.45f)
                                         Timber.d("pryond STOP candidate: score=$score, threshold=$stopThreshold, accepted=$accepted")
                                         if (accepted && score >= stopThreshold) {
                                             emit(
