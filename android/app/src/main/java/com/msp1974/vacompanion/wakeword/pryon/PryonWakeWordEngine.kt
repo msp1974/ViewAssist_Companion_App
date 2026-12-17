@@ -197,8 +197,8 @@ class PryonWakeWordEngine(
                                     val accepted = obj["accepted"]?.jsonPrimitive?.booleanOrNull ?: false
                                     if (keyword.equals("STOP", ignoreCase = true)) {
                                         // Tie STOP threshold directly to wakeWordThreshold (scaled to
-                                        // Pryon's 0.18-0.45 standalone STOP score range).
-                                        val stopThreshold = (config.wakeWordThreshold * 0.50f).coerceIn(0.18f, 0.45f)
+                                        // Pryon's standalone STOP confidence range ~0.10-0.30).
+                                        val stopThreshold = (config.wakeWordThreshold * 0.25f).coerceIn(0.10f, 0.30f)
                                         Timber.d("pryond STOP candidate: score=$score, threshold=$stopThreshold, accepted=$accepted")
                                         if (accepted && score >= stopThreshold) {
                                             emit(
