@@ -28,7 +28,7 @@
   "requirements": [
     "wyoming>=1.7.1"
   ],
-  "version": "0.14.1",
+  "version": "0.14.2",
   "zeroconf": [
     "_vaca._tcp.local."
   ]
