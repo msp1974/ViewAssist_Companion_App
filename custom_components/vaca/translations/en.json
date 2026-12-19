@@ -195,7 +195,8 @@
                 "state": {
                     "openwakeword": "OpenWakeWord(onnx)",
                     "openwakeword_rt": "OpenWakeWord(tflite)",
-                    "microwakeword": "MicroWakeWord"
+                    "microwakeword": "MicroWakeWord",
+                    "pryon": "Pryon"
                 }
             },
             "wake_word": {
