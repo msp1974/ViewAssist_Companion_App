@@ -149,6 +149,14 @@ abstract class WyomingTCPServer(private val context: Context, val deviceManager:
                         break
                     }
 
+                    // Wyoming has no authentication, so cap concurrent connections to stop a
+                    // LAN peer exhausting memory/sockets by opening many.
+                    if (clients.size >= MAX_CLIENTS) {
+                        Timber.w("Rejecting connection - already at $MAX_CLIENTS clients")
+                        runCatching { socket.close() }
+                        continue
+                    }
+
                     // Setting up a connection must never be able to stop the server.
                     // A peer that connects and immediately disconnects (a TCP health
                     // check, a port scan, `nc -z`) can make the setup below throw
@@ -289,6 +297,17 @@ abstract class WyomingTCPServer(private val context: Context, val deviceManager:
     private suspend fun messageHandler(clientId: String, packet: WyomingPacket) {
         if (packet.type !in IGNORED_LOG_EVENTS) {
             Timber.d("Received <- ${clientId}: ${packet.toMap()}")
+        }
+
+        // Once paired, only the paired server may do anything beyond the discovery handshake.
+        // Without this, any LAN host could send actions (play-media, volume, alarms, ...) straight
+        // to the running satellite - only run-satellite used to be checked against the paired IP.
+        if (packet.type !in UNPAIRED_ALLOWED_EVENTS) {
+            val senderIP = clients[clientId]?.handler?.clientIP ?: ""
+            if (!isValidServer(senderIP)) {
+                Timber.w("Ignoring ${packet.type} from non-paired host $senderIP")
+                return
+            }
         }
 
         try {
@@ -507,6 +526,13 @@ abstract class WyomingTCPServer(private val context: Context, val deviceManager:
 
     companion object {
         private val IGNORED_LOG_EVENTS = setOf("ping", "pong", "audio-chunk")
+        private const val MAX_CLIENTS = 8
+        // Handshake events any host may send (discovery/config flow). run-satellite does its own
+        // pairing check in startSatellite(), which is also where the first pairing is made.
+        private val UNPAIRED_ALLOWED_EVENTS = setOf(
+            WyomingEvent.PING, WyomingEvent.PONG, WyomingEvent.DESCRIBE,
+            WyomingEvent.CAPABILITIES, WyomingEvent.RUN_SATELLITE
+        )
         private const val DISCONNECTION_TIMEOUT_MINS = 5
         private const val PAUSE_SATELLITE_TIMEOUT_MINS = 5
     }

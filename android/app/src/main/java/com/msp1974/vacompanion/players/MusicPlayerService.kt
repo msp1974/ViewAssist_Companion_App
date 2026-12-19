@@ -299,6 +299,15 @@ class MusicPlayerService : Service(), EventListener {
         }
         Timber.d("Playing music: $url with volume: $musicVolume")
         if (mediaPlayer == null) return
+        // The url comes from a Wyoming event, so only allow web streams - not file://, content://
+        // or anything else the media stack can open.
+        if (url.isNotEmpty()) {
+            val scheme = url.toUri().scheme?.lowercase()
+            if (scheme != "http" && scheme != "https") {
+                Timber.w("Refusing to play media with unsupported scheme: $scheme")
+                return
+            }
+        }
         if (url.isNotEmpty()) {
             try {
                 val mediaItem = MediaItem.fromUri(url.toUri())
