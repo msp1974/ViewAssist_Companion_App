@@ -299,6 +299,8 @@ class RtspSession(
                     Transport.UDP -> sendUdp(sr, isRtcp = true)
                     Transport.NONE -> {}
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Timber.w("RtspSession: RTCP send failed: $e")
             }
@@ -322,6 +324,9 @@ class RtspSession(
         try {
             val source = Buffer().apply { write(payload) }
             udp.send(Datagram(source, InetSocketAddress(target.hostname, port)))
+        } catch (e: CancellationException) {
+            // Pause/teardown cancelling the stream - not a send failure, and must not be swallowed.
+            throw e
         } catch (e: Exception) {
             Timber.w("RtspSession: UDP send failed: $e")
         }
