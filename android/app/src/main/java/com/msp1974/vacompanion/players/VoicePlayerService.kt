@@ -62,7 +62,9 @@ class VoicePlayerService : Service(), EventListener {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        requestAudioFocus()
+        // Also reached when the service is already running (see VoiceManager.start), where focus
+        // may have been abandoned since.
+        if (!hasAudioFocus) requestAudioFocus()
         return START_NOT_STICKY
     }
 
@@ -124,7 +126,7 @@ class VoicePlayerService : Service(), EventListener {
         }
     }
 
-    fun stop(force: Boolean) {
+    fun stop(force: Boolean, releaseAudioFocus: Boolean = true) {
         Timber.d("Stopping voice audio...")
         mediaPlayer?.let { track ->
             try {
@@ -140,7 +142,7 @@ class VoicePlayerService : Service(), EventListener {
             // Always release, even if pause/flush/stop threw - otherwise the track (and its
             // buffer memory) is orphaned.
             releaseTrack()
-            abandonAudioFocus()
+            if (releaseAudioFocus) abandonAudioFocus()
         }
     }
 

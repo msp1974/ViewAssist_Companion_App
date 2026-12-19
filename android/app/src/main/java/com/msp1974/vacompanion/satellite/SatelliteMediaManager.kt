@@ -73,10 +73,11 @@ class SatelliteMediaManager(val context: Context, val config: APPConfig) {
     class VoiceManager(val context: Context, val config: APPConfig) {
         val voiceService = Intent(context, VoicePlayerService::class.java)
 
+        // Always starts the service, even if one is already running: that re-requests audio focus
+        // (which ducks the music) if it was abandoned, and it queues behind any stop already sent
+        // rather than racing a service that is about to be destroyed.
         fun start() {
-            if (!isRunning()) {
-                context.startService(voiceService)
-            }
+            context.startService(voiceService)
         }
 
         fun play(rate: Int, width: Int, channels: Int) {
@@ -112,15 +113,16 @@ class SatelliteMediaManager(val context: Context, val config: APPConfig) {
             }
         }
 
-        fun forceStop() {
+        fun forceStop(releaseAudioFocus: Boolean = true) {
             if (isRunning()) {
-                VoicePlayerService.sInstance?.stop(true)
+                stop(true, releaseAudioFocus)
                 notifyPlaybackEnded()
             }
         }
 
-        fun stop() {
+        fun stop(force: Boolean = false, releaseAudioFocus: Boolean = true) {
             try {
+                VoicePlayerService.sInstance?.stop(force, releaseAudioFocus)
                 context.stopService(voiceService)
             } catch (e: Exception) {
                 Timber.e(e)
@@ -151,6 +153,5 @@ class SatelliteMediaManager(val context: Context, val config: APPConfig) {
         fun isRunning(): Boolean {
             return VoicePlayerService.sInstance != null
         }
-
     }
 }
