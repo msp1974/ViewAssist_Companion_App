@@ -1,7 +1,7 @@
 """Constants for the Wyoming integration."""
 
 DOMAIN = "vaca"
-MIN_APK_VERSION = "0.14.1"
+MIN_APK_VERSION = "0.14.2"
 
 CONF_HA_URL = "ha_url"
 
@@ -36,4 +36,6 @@ MWW_PATH = "microwakeword"
 OWW_PATH = "openwakeword"
 WW_SOUNDS_PATH = "wakeword_sounds"
 ALARMS_PATH = "alarms"
-SUB_DIRS = [MWW_PATH, OWW_PATH, WW_SOUNDS_PATH, ALARMS_PATH]
+# VACA app APKs for devices that cannot reach GitHub: served at /vaca/custom/apk/<file>
+APK_PATH = "apk"
+SUB_DIRS = [MWW_PATH, OWW_PATH, WW_SOUNDS_PATH, ALARMS_PATH, APK_PATH]
