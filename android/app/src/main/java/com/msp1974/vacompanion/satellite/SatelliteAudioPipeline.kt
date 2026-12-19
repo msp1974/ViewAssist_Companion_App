@@ -14,13 +14,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.yield
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.buildJsonObject
@@ -30,7 +27,6 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import timber.log.Timber
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
 
 enum class PipelineStage {
     INIT,
@@ -40,10 +36,6 @@ enum class PipelineStage {
     VOICE_STARTED,
     VOICE_STOPPED,
     AWAITING_RESPONSE,
-    AWAITING_TTS,
-    STARTING_TTS,
-    STREAMING_TTS,
-    COMPLETED_TTS,
     ENDED,
 }
 
@@ -51,7 +43,6 @@ enum class PipelineStartMode {
     WAKE_WORD_DETECTED,
     REQUESTED_BY_SERVER,
     CONTINUE_CONVERSATION,
-    START_STREAM_TTS
 }
 
 enum class PipelineEndReason {
@@ -95,12 +86,14 @@ abstract class SatelliteAudioPipeline(
 
     private val json = Json { ignoreUnknownKeys = true }
     private var pipelineRunning = CompletableDeferred<PipelineEndReason>()
-    private var audioInMessageQueue = Channel<WyomingPacket>(capacity = 1000)
     private var micJob: Job? = null
     private val audioDSP = AudioDSP()
     private var lastRequestTranscript = ""
     private var result: PipelineEndReason = PipelineEndReason.NONE
     private var shouldContinueConversation = config.continueConversation
+    // Set by the satellite once the TTS audio stream has begun, which can take longer than the
+    // time allowed in AWAITING_TTS.
+    @Volatile var ttsStreamActive = false
     var stageStartTime: Long = System.currentTimeMillis()
     var pipelineStartMode: PipelineStartMode = PipelineStartMode.WAKE_WORD_DETECTED
     var pipelineStage = PipelineStage.INIT
@@ -148,18 +141,12 @@ abstract class SatelliteAudioPipeline(
 
     fun watchDogTimer() {
         scope.launch {
-            try {
-                withTimeout(20.seconds) {
-                    while (pipelineStage != PipelineStage.STREAMING_TTS) {
-                        if (hasExceededTimeInStage()) {
-                            stop(PipelineEndReason.TIMED_OUT)
-                            break
-                        }
-                        delay(200.milliseconds)
-                    }
+            while (pipelineStage != PipelineStage.ENDED) {
+                if (hasExceededTimeInStage()) {
+                    stop(PipelineEndReason.TIMED_OUT)
+                    break
                 }
-            } catch (_: Exception) {
-                stop(PipelineEndReason.TIMED_OUT)
+                delay(200.milliseconds)
             }
         }
     }
@@ -171,7 +158,6 @@ abstract class SatelliteAudioPipeline(
             PipelineStage.STARTED -> timeInStage >  5
             PipelineStage.LISTENING -> timeInStage > if (isContinuation) 5 else 5
             PipelineStage.VOICE_STARTED -> timeInStage > 20
-            PipelineStage.AWAITING_TTS -> timeInStage > 5
             else -> false
         }
     }
@@ -181,9 +167,6 @@ abstract class SatelliteAudioPipeline(
         val job = scope.launch(Dispatchers.Default) {
             try {
                 pipelineStage = PipelineStage.STARTING
-
-                mediaManager.voicePlayer.start()
-                scope.launch { audioInMessageHandler() }
                 watchDogTimer()
                 pipelineStage = PipelineStage.STARTED
 
@@ -197,10 +180,6 @@ abstract class SatelliteAudioPipeline(
                     PipelineStartMode.CONTINUE_CONVERSATION -> {
                         sendMessage(buildRunPipelineMessage(pipelineStartMode))
                     }
-                    PipelineStartMode.START_STREAM_TTS -> {
-                        shouldContinueConversation = false
-                    }
-
                     PipelineStartMode.REQUESTED_BY_SERVER -> {
                         shouldContinueConversation = false
                     }
@@ -208,7 +187,6 @@ abstract class SatelliteAudioPipeline(
 
                 awaitCancellation()
             } finally {
-                //TODO: Change to audio stop
                 withContext(NonCancellable) {
                     val msg = when (result) {
                         PipelineEndReason.END_OF_PIPELINE -> { "Pipeline ended normally" }
@@ -219,7 +197,6 @@ abstract class SatelliteAudioPipeline(
                         else -> { "Pipeline ended for unknown reason" }
                     }
                     Timber.d("$msg [$pipelineId]")
-                    mediaManager.voicePlayer.stop()
                     pipelineStage = PipelineStage.ENDED
                     onFinish(result, shouldContinueConversation)
                 }
@@ -236,7 +213,7 @@ abstract class SatelliteAudioPipeline(
         pipelineRunning.complete(endReason)
     }
 
-    suspend fun processAudioPipelineMessage(packet: WyomingPacket) {
+    fun processAudioPipelineMessage(packet: WyomingPacket) {
         when (packet.type) {
             WyomingEvent.TRANSCRIBE -> handleTranscribe()
             WyomingEvent.VOICE_STARTED -> handleVoiceStarted()
@@ -244,43 +221,9 @@ abstract class SatelliteAudioPipeline(
             WyomingEvent.TRANSCRIPT -> handleTranscript(packet)
             WyomingEvent.HANDLED -> handleHandled(packet)
             WyomingEvent.SYNTHESIZE -> handleSynthesize(packet)
-            WyomingEvent.AUDIO_START, WyomingEvent.AUDIO_CHUNK, WyomingEvent.AUDIO_STOP -> queueAudioMessage(
-                packet
-            )
-
             WyomingEvent.PIPELINE_ENDED -> handlePipelineEnded()
             WyomingEvent.ERROR -> handlePipelineError(packet)
         }
-    }
-
-    private suspend fun queueAudioMessage(packet: WyomingPacket) {
-        audioInMessageQueue.send(packet)
-    }
-
-    private suspend fun audioInMessageHandler() {
-        val job = scope.launch(Dispatchers.Default) {
-            Timber.d("AudioIn message handler started.")
-            try {
-                while (true) {
-                    val msg = audioInMessageQueue.receive()
-                    when (msg.type) {
-                        WyomingEvent.AUDIO_START -> handleAudioStart(msg)
-                        WyomingEvent.AUDIO_CHUNK -> handleAudioChunk(msg)
-                        WyomingEvent.AUDIO_STOP -> handleAudioStop()
-                    }
-                    yield()
-                }
-            } finally {
-                withContext(NonCancellable) {
-                    Timber.d("Ending AudioIn message handler.")
-                    audioInMessageQueue.cancel()
-                }
-            }
-        }
-        result = pipelineRunning.await()
-        job.cancel()
-        Timber.d("Audio message handler stopped.")
-
     }
 
     internal fun handleTranscribe() {
@@ -325,80 +268,11 @@ abstract class SatelliteAudioPipeline(
         if (text.isNotEmpty()) {
             onResponseTranscript(pipelineId, text)
         }
-        if (pipelineStage != PipelineStage.STREAMING_TTS) {
-            pipelineStage = PipelineStage.AWAITING_TTS
-        }
-    }
-
-    internal suspend fun handleAudioStart(msg: WyomingPacket) {
-        val rate = msg.getProp("rate").toInt()
-        val width = msg.getProp("width").toInt()
-        val channels = msg.getProp("channels").toInt()
-        try {
-            withTimeout(1.seconds) {
-                while (!mediaManager.voicePlayer.isRunning()) {
-                    delay(50.milliseconds)
-                }
-            }
-            withTimeout(1.seconds) {
-                mediaManager.voicePlayer.play(rate,width,channels)
-                while (!mediaManager.voicePlayer.isReady()) {
-                    delay(50.milliseconds)
-                }
-            }
-        } catch (_: Exception) {
-            return
-        }
-        pipelineStage = PipelineStage.STARTING_TTS
-    }
-
-    internal fun handleAudioChunk(event: WyomingPacket) {
-        if (pipelineStage == PipelineStage.STARTING_TTS) pipelineStage = PipelineStage.STREAMING_TTS
-
-        if (mediaManager.voicePlayer.isReady() && pipelineStage == PipelineStage.STREAMING_TTS) {
-            try {
-                mediaManager.voicePlayer.writeData(event.payload)
-            } catch (_: Exception) {
-                Timber.e("Error writing audio data")
-            }
-        }
-    }
-
-    internal fun handleAudioStop() {
-        scope.launch {
-            try {
-                if (pipelineStage == PipelineStage.STREAMING_TTS && mediaManager.voicePlayer.isPlaying()) {
-                    // We send 'played' but we DON'T stop immediately, to allow draining.
-                    // The next synthesizer or a reset will stop it properly.
-                    mediaManager.voicePlayer.flush()
-                    withTimeout(1.seconds) {
-                        while (mediaManager.voicePlayer.isPlaying()) {
-                            delay(100.milliseconds)
-                        }
-                    }
-                }
-                // Force stop audio as something is wrong
-                mediaManager.voicePlayer.forceStop()
-            } catch (_: Exception) {
-                Timber.d("Audio stop timed out")
-            } finally {
-                withContext(NonCancellable) {
-                    sendMessage(buildPlayedMessage())
-                    pipelineStage = PipelineStage.COMPLETED_TTS
-                    handlePipelineEnded()
-                }
-            }
-        }
     }
 
     internal fun handlePipelineEnded() {
-        if (pipelineStage == PipelineStage.AWAITING_TTS || pipelineStage == PipelineStage.STREAMING_TTS) {
-            Timber.d("Pipeline ended but TTS is in stage $pipelineStage. Waiting for TTS audio to complete")
-        } else {
-            pipelineRunning.complete(PipelineEndReason.END_OF_PIPELINE)
-        }
+        pipelineRunning.complete(PipelineEndReason.END_OF_PIPELINE)
     }
-
 
     internal fun handlePipelineError(event: WyomingPacket) {
         val code = event.getProp("code")
@@ -476,15 +350,6 @@ abstract class SatelliteAudioPipeline(
         val packet = WyomingPacket(
             WyomingEvent.AUDIO_STOP,
             buildJsonObject { put("timestamp", isoNow()) },
-            ByteArray(0),
-        )
-        return packet
-    }
-
-    internal fun buildPlayedMessage(): WyomingPacket {
-        val packet = WyomingPacket(
-            WyomingEvent.PLAYED,
-            buildJsonObject {},
             ByteArray(0),
         )
         return packet

@@ -106,6 +106,7 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
 
     private var wakeWordHandler: SatelliteWakeWorkHandler? = null
     private var audioPipeline: SatelliteAudioPipeline? = null
+    @Volatile private var audioStream: SatelliteAudioStream? = null
     private var audioPipelineLastStateChange = System.currentTimeMillis()
 
     // Consecutive automatic restarts attempted after the wake word engine failed on its own
@@ -138,6 +139,7 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
 
     private var lastAudioLevel = 0f
     private var lastDetectionLevel = 0f
+    private var restartOnContinueConversation = false
 
     private val audioLogManager: SatelliteAudioLog = SatelliteAudioLog(config).apply {
         onPlaybackStatusChanged = { playing ->
@@ -395,12 +397,13 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
     suspend fun processMessage(packet: WyomingPacket) {
         when (packet.type) {
             WyomingEvent.CUSTOM_EVENT -> customEventHandler(clientId, packet)
+            WyomingEvent.AUDIO_START -> handleAudioStart(packet)
+            WyomingEvent.AUDIO_CHUNK -> audioStream?.audioChunk(packet)
+            WyomingEvent.AUDIO_STOP -> audioStream?.audioStop()
             else -> {
                 try {
                     if (audioPipeline != null && audioPipeline?.pipelineStage != PipelineStage.ENDED) {
                         audioPipeline?.processAudioPipelineMessage(packet)
-                    } else if (packet.type == "audio-start") {
-                        handleAudioStart(packet)
                     } else if (packet.type == "transcribe") {
                         handleTranscribe(packet)
                     }
@@ -518,6 +521,7 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
 
     /** True while a pipeline is genuinely in progress: started, and neither ended nor stuck. */
     fun isResponding(): Boolean {
+        if (audioStream?.isActive == true) return true
         val pipeline = audioPipeline ?: return false
         if (pipeline.pipelineStage == PipelineStage.ENDED) return false
         // One that has sat in a stage far too long is stuck, not responding, so a new wake word
@@ -525,7 +529,7 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
         val stage = pipeline.pipelineStage.ordinal
         val ageSeconds = ((System.currentTimeMillis() - audioPipelineLastStateChange) / 1000).toInt()
         if (stage <= PipelineStage.AWAITING_RESPONSE.ordinal && ageSeconds > 15) return false
-        if (stage <= PipelineStage.STREAMING_TTS.ordinal && ageSeconds > 30) return false
+        if (ageSeconds > 30) return false
         return true
     }
 
@@ -541,6 +545,7 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
         )
         VacaUdpBroadcast.instance?.reportInterruption(detection.score, level)
         cancelDetectionBuffer()
+        audioStream?.abort()
         audioPipeline?.stop()
         audioPipeline = null
         if (mediaManager.alarmPlayer.isSounding()) {
@@ -678,8 +683,26 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
 
 
     suspend fun handleAudioStart(packet: WyomingPacket) {
-        startAudioPipeline(PipelineStartMode.START_STREAM_TTS)
-        audioPipeline?.processAudioPipelineMessage(packet)
+        // A new stream replaces any still playing; the new one takes over the player.
+        audioStream?.abort(forceStopPlayer = false)
+        val stream = object : SatelliteAudioStream(scope, mediaManager) {
+            override fun onStreamStarted() {
+                audioPipeline?.ttsStreamActive = true
+            }
+
+            override fun onStreamEnded() {
+                sendSatelliteMessage(clientId, WyomingEvent.PLAYED, buildJsonObject {}, ByteArray(0))
+                if (audioStream !== this) return
+                audioStream = null
+                // With a pipeline still running, the voice player is left for it to release.
+                val pipeline = audioPipeline
+                if (pipeline == null || pipeline.pipelineStage == PipelineStage.ENDED) {
+                    mediaManager.voicePlayer.stop(!restartOnContinueConversation)
+                }
+            }
+        }
+        audioStream = stream
+        stream.audioStart(packet)
     }
 
     suspend fun handleTranscribe(packet: WyomingPacket) {
@@ -698,6 +721,7 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
             audioPipeline?.stop()
             audioPipeline = null
         }
+
         audioPipeline = object: SatelliteAudioPipeline(context, scope, config, eventId, mediaManager, buffer?.frames ?: microphone.audio) {
             override fun sendMessage(packet: WyomingPacket) {
                 sendSatelliteMessage(clientId, packet.type, packet.data, packet.payload)
@@ -745,6 +769,7 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
                 }
                 if (reason == PipelineEndReason.END_OF_PIPELINE) {
                     if (continueConversation) {
+                        restartOnContinueConversation = true
                         scope.launch {
                             while (mediaManager.voicePlayer.isRunning()) {
                                 delay(10.milliseconds)
@@ -754,6 +779,7 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
                         return
                     } else {
                         audioPipeline = null
+                        restartOnContinueConversation = false
                     }
                 } else {
                     audioPipeline = null
@@ -765,14 +791,18 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
             }
 
         }.also {
+            mediaManager.voicePlayer.start()
             it.run(startStage)
         }
     }
 
     private suspend fun handleStopWord() {
-        if (audioPipeline != null && audioPipeline?.pipelineStage == PipelineStage.STREAMING_TTS) {
+        if (audioStream?.isStreaming == true) {
+            audioStream?.abort()
+            audioStream = null
             audioPipeline?.stop()
             audioPipeline = null
+            mediaManager.voicePlayer.stop()
         }
 
         if (mediaManager.alarmPlayer.isSounding()) {
@@ -781,6 +811,8 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
     }
 
     fun stopAudioPipeline() {
+        audioStream?.abort()
+        audioStream = null
         audioPipeline?.stop()
         audioPipeline = null
     }
