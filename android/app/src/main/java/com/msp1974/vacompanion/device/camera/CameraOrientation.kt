@@ -20,22 +20,15 @@ import kotlin.math.abs
  * sensor orientation as it is turned (such as the rotating Portal+) is followed. [CameraController]
  * uses it to orient the raw frames from [Camera2DirectSource], which come as the sensor made them.
  *
- * @param cameraId the camera to describe, or null for the device's front camera.
+ * @param cameraId the camera to describe, or null for the device's front camera (or, if it reports
+ * none as front-facing, its first camera - see [CameraSelector]).
  */
 class CameraOrientation(context: Context, cameraId: String?) {
 
     private val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
     private val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
 
-    private val resolvedCameraId: String? = try {
-        cameraId ?: cameraManager.cameraIdList.firstOrNull {
-            cameraManager.getCameraCharacteristics(it)
-                .get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_FRONT
-        }
-    } catch (e: Exception) {
-        Timber.w("CameraOrientation: couldn't find the camera: $e")
-        null
-    }
+    private val resolvedCameraId: String? = cameraId ?: CameraSelector.selectCameraId(context)
 
     private fun readSensorOrientation(): Int = try {
         resolvedCameraId
@@ -68,7 +61,7 @@ class CameraOrientation(context: Context, cameraId: String?) {
             else -> 0
         }
 
-    /** The id of the camera being described, or null if the device has no front camera. */
+    /** The id of the camera being described, or null if the device has no usable camera. */
     val cameraId: String? get() = resolvedCameraId
 
     /**

@@ -7,13 +7,12 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.hardware.Sensor
 import android.hardware.SensorManager
-import android.hardware.camera2.CameraCharacteristics
-import android.hardware.camera2.CameraManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.BatteryManager
 import android.os.Build
 import com.msp1974.vacompanion.audio.AudioInRouter
+import com.msp1974.vacompanion.device.camera.CameraSelector
 import com.msp1974.vacompanion.utils.Helpers
 import timber.log.Timber
 
@@ -102,20 +101,9 @@ class DeviceHardware(
     }
 
     private fun hasFrontCamera(): Boolean {
-        // First try via CameraManager (Standard way for API 21+)
-        val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
-        try {
-            for (cameraId in cameraManager.cameraIdList) {
-                val characteristics = cameraManager.getCameraCharacteristics(cameraId)
-                val facing = characteristics.get(CameraCharacteristics.LENS_FACING)
-                if (facing == CameraCharacteristics.LENS_FACING_FRONT) {
-                    return true
-                }
-            }
-        } catch (e: Exception) {
-            // CameraManager might fail on some restricted or non-standard devices
-            Timber.e(e, "Error checking front camera via CameraManager")
-        }
+        // Same choice the camera controller makes (a front camera, else the first camera when the
+        // system says it has one), so what is advertised is what can actually be opened.
+        if (CameraSelector.selectCameraId(context) != null) return true
 
         // Fallback: Check via PackageManager features (more robust for some devices)
         return context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FRONT)

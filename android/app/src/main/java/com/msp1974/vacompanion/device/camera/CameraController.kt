@@ -256,7 +256,7 @@ class CameraController(
 
         val id = orientation.cameraId
         if (id == null) {
-            Timber.e("CameraController: no front camera found")
+            Timber.e("CameraController: no camera found")
             _availability.value = CameraAvailability.NO_CAMERA
             return
         }
