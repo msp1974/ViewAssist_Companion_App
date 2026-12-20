@@ -19,11 +19,17 @@ import com.msp1974.vacompanion.utils.Event
 import com.msp1974.vacompanion.utils.EventListener
 import timber.log.Timber
 import java.io.IOException
+import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.URI
 import java.net.URISyntaxException
 import java.net.ServerSocket
 import java.nio.ByteBuffer
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * One Sendspin player: the native sendspin-cpp engine plus the Android audio output and the
@@ -48,6 +54,12 @@ class SendspinPlayer(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val destroyed = AtomicBoolean(false)
+
+    // Bumped on every change so a slow lookup for an old setting can't overwrite a newer one.
+    private val preferredGeneration = AtomicInteger()
+    private val resolver = Executors.newSingleThreadScheduledExecutor { r ->
+        Thread(r, "sendspin-resolve").apply { isDaemon = true }
+    }
 
     @Volatile
     private var handle = 0L
@@ -140,7 +152,7 @@ class SendspinPlayer(
         } else {
             NativeSendspin.nativeUpdateVolume(handle, volume)
             NativeSendspin.nativeUpdateMuted(handle, muted)
-            NativeSendspin.nativeSetPreferredServer(handle, preferredServerIp())
+            applyPreferredServer()
             config.eventBroadcaster.addListener(this)
             startFeedbackLoop()
             Timber.i("Sendspin: listening on port $port")
@@ -153,20 +165,87 @@ class SendspinPlayer(
         false
     }
 
-    // The IPv4 address in the preferred-server URL, or blank (Auto) when there is none.
-    private fun preferredServerIp(): String {
+    // ---- Preferred server --------------------------------------------------------------
+
+    // Works out the preferred server's IPv4 address - looking a hostname up off the main thread -
+    // and hands it, with the URL to connect out to, to the native player. Strict: with a server
+    // chosen but not (yet) resolvable, every other server is refused rather than accepted, and the
+    // lookup is retried.
+    private fun applyPreferredServer() {
+        val generation = preferredGeneration.incrementAndGet()
         val url = config.sendspinPreferredServer
-        if (url.isBlank()) return ""
+        if (url.isBlank()) {
+            pushPreferredServer("", "")
+            return
+        }
         val host = try {
             URI(if ("://" in url) url else "http://$url").host
         } catch (_: URISyntaxException) {
             null
         }
-        if (host == null || !Patterns.IP_ADDRESS.matcher(host).matches()) {
-            Timber.w("Sendspin: preferred server '$url' has no IPv4 address, accepting any server")
-            return ""
+        if (host.isNullOrBlank()) {
+            Timber.w("Sendspin: preferred server '$url' has no host, refusing all servers")
+            pushPreferredServer(UNRESOLVED, "")
+            return
         }
-        return host
+        if (Patterns.IP_ADDRESS.matcher(host).matches()) {
+            pushPreferredServer(host, connectUrl(host))
+            return
+        }
+        // Refuse everything until the name resolves.
+        pushPreferredServer(UNRESOLVED, "")
+        resolveHost(host, generation)
+    }
+
+    private fun resolveHost(host: String, generation: Int) {
+        if (destroyed.get()) return
+        try {
+            resolver.execute {
+                if (generation != preferredGeneration.get()) return@execute
+                val ip = try {
+                    InetAddress.getAllByName(host).firstOrNull { it is Inet4Address }?.hostAddress
+                } catch (e: Exception) {
+                    null
+                }
+                if (generation != preferredGeneration.get()) return@execute
+                if (ip != null) {
+                    Timber.i("Sendspin: preferred server $host resolved to $ip")
+                    pushPreferredServer(ip, connectUrl(ip))
+                    // Re-resolve now and then in case its address changes.
+                    resolver.schedule({ recheckHost(host, ip, generation) }, RESOLVE_REFRESH_MS, TimeUnit.MILLISECONDS)
+                } else {
+                    Timber.w("Sendspin: can't resolve preferred server '$host', refusing all servers; retrying")
+                    resolver.schedule({ resolveHost(host, generation) }, RESOLVE_RETRY_MS, TimeUnit.MILLISECONDS)
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+            // Shutting down.
+        }
+    }
+
+    private fun recheckHost(host: String, current: String, generation: Int) {
+        if (generation != preferredGeneration.get() || destroyed.get()) return
+        val ip = try {
+            InetAddress.getAllByName(host).firstOrNull { it is Inet4Address }?.hostAddress
+        } catch (e: Exception) {
+            null
+        }
+        if (generation != preferredGeneration.get()) return
+        if (ip != null && ip != current) {
+            Timber.i("Sendspin: preferred server $host moved to $ip")
+            pushPreferredServer(ip, connectUrl(ip))
+        }
+        try {
+            resolver.schedule({ recheckHost(host, ip ?: current, generation) }, RESOLVE_REFRESH_MS, TimeUnit.MILLISECONDS)
+        } catch (_: RejectedExecutionException) {
+        }
+    }
+
+    private fun connectUrl(ip: String) = "ws://$ip:$SERVER_SENDSPIN_PORT$SERVER_SENDSPIN_PATH"
+
+    private fun pushPreferredServer(ip: String, connectUrl: String) {
+        val h = handle
+        if (h != 0L) NativeSendspin.nativeSetPreferredServer(h, ip, connectUrl)
     }
 
     fun destroy() {
@@ -174,6 +253,7 @@ class SendspinPlayer(
         config.eventBroadcaster.removeListener(this)
         feedbackThread?.interrupt()
         feedbackThread = null
+        resolver.shutdownNow()
         mainHandler.removeCallbacksAndMessages(null)
         val h = handle
         handle = 0L
@@ -447,8 +527,7 @@ class SendspinPlayer(
     override fun onEventTriggered(event: Event) {
         when (event.eventName) {
             "sendspin_preferred_server" -> {
-                val h = handle
-                if (h != 0L) NativeSendspin.nativeSetPreferredServer(h, preferredServerIp())
+                applyPreferredServer()
             }
             "audioOutputId" ->
                 output.setPreferredDevice(AudioOutputRouter.resolvePreferredDevice(context, config))
@@ -505,6 +584,16 @@ class SendspinPlayer(
         // Sendspin's default client port; fall back upward if it is already in use.
         const val BASE_PORT = 8928
         private const val PORT_ATTEMPTS = 4
+
+        // Where Music Assistant's Sendspin server listens, for connecting out to the preferred
+        // server (the preferred-server setting holds its web URL, which is a different port).
+        private const val SERVER_SENDSPIN_PORT = 8927
+        private const val SERVER_SENDSPIN_PATH = "/sendspin"
+        // Passed to the native player when the preferred server can't be worked out yet: matches
+        // no address, so every server is refused.
+        private const val UNRESOLVED = "unresolved"
+        private const val RESOLVE_RETRY_MS = 10_000L
+        private const val RESOLVE_REFRESH_MS = 60_000L
 
         private const val SAMPLE_RATE = 48_000
         private const val AUDIO_BUFFER_BYTES = 1_000_000

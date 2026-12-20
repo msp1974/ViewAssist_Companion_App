@@ -116,11 +116,14 @@ object NativeSendspin {
     external fun nativeSendCommand(handle: Long, command: String, arg: Long): Boolean
 
     /**
-     * Restricts which server may connect to the one at [ip], a dotted IPv4 address. Blank accepts
-     * any server (Auto). A connected server at another address is disconnected, so this can be
-     * changed while connected.
+     * Restricts the player to the server at [ip], a dotted IPv4 address, and tells it where to
+     * reach that server: with a non-blank [connectUrl] (e.g. "ws://192.168.1.5:8927/sendspin") the
+     * player connects out to it and keeps retrying, instead of waiting to be found. Any other
+     * server is refused. A blank [ip] accepts any server (Auto). An [ip] that is not an address
+     * (e.g. "unresolved") with a blank [connectUrl] refuses every server. A connected server that
+     * isn't the preferred one is disconnected, so this can be changed while connected.
      */
-    external fun nativeSetPreferredServer(handle: Long, ip: String)
+    external fun nativeSetPreferredServer(handle: Long, ip: String, connectUrl: String)
 
     external fun nativeIsConnected(handle: Long): Boolean
 

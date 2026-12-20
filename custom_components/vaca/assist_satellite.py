@@ -232,10 +232,14 @@ class ViewAssistSatelliteEntity(WyomingAssistSatellite, VASatelliteEntity):
 
             # With a single Music Assistant server, pass its url directly
             ma_entries = self.hass.config_entries.async_entries("music_assistant")
+            # With none, clear any stale value left from a server that has been removed. With
+            # several, keep what the Music Assistant server select chose.
             if len(ma_entries) == 1:
                 self.device.custom_settings["sendspin_preferred_server"] = ma_entries[
                     0
                 ].data.get(CONF_URL, "")
+            elif not ma_entries:
+                self.device.custom_settings["sendspin_preferred_server"] = ""
         # Add custom files data
         self.device.custom_settings[
             "custom_files"

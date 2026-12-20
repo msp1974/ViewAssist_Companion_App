@@ -205,9 +205,22 @@ public:
     // on the loop thread (changes are queued).
     std::string preferred_ip;
 
-    // Id of the connected server once it has been confirmed to be at preferred_ip.
+    // Where to connect out to the preferred server (ws://ip:port/path); empty = wait to be found.
+    std::string connect_url;
+
+    // Id of the connected server once it has been confirmed to be the preferred one.
     std::string verified_id;
     std::chrono::steady_clock::time_point next_check{};
+
+    // Id of the preferred server once seen, so it is recognised whatever address it connects
+    // from (several networks, NAT, containers). Cleared when the preferred server changes.
+    std::string preferred_id;
+
+    // Outbound connection attempts: when to try next, how long to wait after a failure, and
+    // whether one has been started and not yet settled (verified or refused).
+    std::chrono::steady_clock::time_point next_connect{};
+    std::chrono::milliseconds connect_backoff{1000};
+    bool outbound_attempt = false;
 
     // Server id to the address it was last seen connecting from; kept in memory only.
     std::map<std::string, std::string> id_to_ip;
@@ -252,22 +265,33 @@ public:
 
     enum class Verdict { UNDECIDED, ALLOW, REFUSE };
 
-    // Whether the connected server [id] is the one at preferred_ip.
+    // Whether the connected server [id] is the preferred one. Strict: when it can't be told
+    // apart from another server it is refused, and the preferred server is then reached by
+    // connecting out to it, so a wrong guess never lets another server in.
     Verdict check_server(const std::string& id) {
+        if (!preferred_id.empty() && id == preferred_id) return Verdict::ALLOW;
         const auto peers = inbound_peers();
-        if (peers.empty()) return Verdict::UNDECIDED;
+        if (peers.empty()) {
+            // No inbound socket, so the connection is the one we opened to the preferred server.
+            if (outbound_attempt) {
+                preferred_id = id;
+                return Verdict::ALLOW;
+            }
+            return Verdict::UNDECIDED;
+        }
         // One inbound peer is unambiguously the connected server, which also teaches us its
         // address for the times several servers are connected at once.
         if (peers.size() == 1) id_to_ip[id] = peers[0];
         const auto known = id_to_ip.find(id);
         if (known != id_to_ip.end()) {
-            return known->second == preferred_ip ? Verdict::ALLOW : Verdict::REFUSE;
+            if (known->second == preferred_ip) {
+                preferred_id = id;
+                return Verdict::ALLOW;
+            }
+            return Verdict::REFUSE;
         }
-        // Several peers and this server not seen alone yet: allow it if the preferred server is
-        // among them, since there is no way to tell which one is active.
-        return std::find(peers.begin(), peers.end(), preferred_ip) != peers.end()
-                   ? Verdict::ALLOW
-                   : Verdict::REFUSE;
+        // Several inbound peers and this server not seen alone yet: can't tell which it is.
+        return Verdict::REFUSE;
     }
 
     void post(std::function<void()> fn) {
@@ -296,6 +320,18 @@ public:
             // The library has no connection callback, so watch for the edge here.
             bool now_connected = client->is_connected();
             if (!now_connected) verified_id.clear();
+            if (!now_connected && was_connected) outbound_attempt = false;
+            const auto now = std::chrono::steady_clock::now();
+            if (!client->is_connected() && !preferred_ip.empty() && !connect_url.empty() &&
+                now >= next_connect) {
+                // Reach the preferred server ourselves rather than wait for it to find us.
+                __android_log_print(ANDROID_LOG_INFO, TAG, "connecting to preferred server %s",
+                                    connect_url.c_str());
+                outbound_attempt = true;
+                client->connect_to(connect_url);
+                next_connect = now + connect_backoff;
+                connect_backoff = std::min(connect_backoff * 2, std::chrono::milliseconds(30000));
+            }
             if (now_connected && !preferred_ip.empty()) {
                 // The library accepts whichever server connects first and has no hook to refuse
                 // one earlier, so a server that isn't the preferred one is dropped as soon as its
@@ -305,13 +341,16 @@ public:
                     now_connected = false;  // handshake details not in yet; check next tick
                 } else if (info->server_id != verified_id) {
                     now_connected = false;
-                    const auto now = std::chrono::steady_clock::now();
                     if (now >= next_check) {
                         next_check = now + std::chrono::milliseconds(200);
                         switch (check_server(info->server_id)) {
                             case Verdict::ALLOW:
                                 verified_id = info->server_id;
+                                connect_backoff = std::chrono::milliseconds(1000);
                                 now_connected = true;
+                                __android_log_print(ANDROID_LOG_INFO, TAG,
+                                                    "accepted preferred server '%s' (%s)",
+                                                    info->name.c_str(), info->server_id.c_str());
                                 break;
                             case Verdict::REFUSE:
                                 __android_log_print(
@@ -320,6 +359,9 @@ public:
                                     info->name.c_str(), info->server_id.c_str(),
                                     preferred_ip.c_str());
                                 client->disconnect(sendspin::SendspinGoodbyeReason::ANOTHER_SERVER);
+                                outbound_attempt = false;
+                                // Go straight back to the preferred server.
+                                next_connect = now + std::chrono::milliseconds(500);
                                 break;
                             case Verdict::UNDECIDED:
                                 break;
@@ -676,17 +718,27 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_msp1974_sendspin_NativeSendspin_n
     return JNI_TRUE;
 }
 
-// Sets the IPv4 address of the only server allowed to connect; blank allows any. A connected
-// server at another address is dropped on the loop's next pass.
+// Sets the IPv4 address of the only server allowed to connect (blank allows any) and the URL to
+// connect out to it (blank = wait for it). A connected server at another address is dropped on
+// the loop's next pass.
 extern "C" JNIEXPORT void JNICALL Java_com_msp1974_sendspin_NativeSendspin_nativeSetPreferredServer(
-    JNIEnv* env, jobject, jlong handle, jstring ip) {
+    JNIEnv* env, jobject, jlong handle, jstring ip, jstring url) {
     Bridge* bridge = bridge_from(handle);
     if (bridge == nullptr) return;
     std::string value = to_std_string(env, ip);
-    bridge->post([bridge, value = std::move(value)] {
+    std::string connect_to_url = to_std_string(env, url);
+    bridge->post([bridge, value = std::move(value), connect_to_url = std::move(connect_to_url)] {
+        if (value != bridge->preferred_ip) {
+            bridge->preferred_id.clear();
+            bridge->id_to_ip.clear();
+        }
         bridge->preferred_ip = value;
+        bridge->connect_url = connect_to_url;
         bridge->verified_id.clear();
+        bridge->outbound_attempt = false;
         bridge->next_check = {};
+        bridge->next_connect = {};
+        bridge->connect_backoff = std::chrono::milliseconds(1000);
     });
 }
 
