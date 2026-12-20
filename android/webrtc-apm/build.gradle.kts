@@ -4,10 +4,10 @@ plugins {
 
 android {
     namespace = "com.viewassist.webrtc"
-    compileSdk = 35
+    compileSdk = 37
 
     defaultConfig {
-        minSdk = 24
+        minSdk = 26
         consumerProguardFiles("consumer-rules.pro")
     }
 

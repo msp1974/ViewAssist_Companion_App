@@ -4,16 +4,17 @@ plugins {
 
 android {
     namespace = "com.msp1974.sendspin"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         minSdk = 26
 
         consumerProguardFiles("consumer-rules.pro")
         ndk {
-            // Same ABIs as :app, so the (large) native build isn't repeated for x86.
+            // Same ABIs as :app (no 32-bit x86: webrtc-apm has no library for it).
             abiFilters.add("arm64-v8a")
             abiFilters.add("armeabi-v7a")
+            abiFilters.add("x86_64")
         }
         externalNativeBuild {
             cmake {

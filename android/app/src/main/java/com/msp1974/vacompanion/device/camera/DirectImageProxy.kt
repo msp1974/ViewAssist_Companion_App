@@ -49,20 +49,21 @@ class DirectImageProxy(
             onClose?.invoke()
         }
     }
-    override fun getCropRect(): Rect = image.cropRect
+
+    override val width: Int get() = image.width
+    override val height: Int get() = image.height
+    override val format: Int get() = image.format
+    override val cropRect: Rect get() = image.cropRect
     override fun setCropRect(rect: Rect?) { image.cropRect = rect }
-    override fun getFormat(): Int = image.format
-    override fun getHeight(): Int = image.height
-    override fun getWidth(): Int = image.width
     override fun getImageInfo(): ImageInfo = info
     override fun getImage(): Image = image
 
     override fun getPlanes(): Array<ImageProxy.PlaneProxy> =
         image.planes.map { plane ->
             object : ImageProxy.PlaneProxy {
-                override fun getRowStride(): Int = plane.rowStride
-                override fun getPixelStride(): Int = plane.pixelStride
-                override fun getBuffer(): ByteBuffer = plane.buffer
+                override val rowStride: Int get() = plane.rowStride
+                override val pixelStride: Int get() = plane.pixelStride
+                override val buffer: ByteBuffer get() = plane.buffer
             }
         }.toTypedArray()
 }

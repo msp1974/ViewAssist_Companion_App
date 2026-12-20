@@ -22,7 +22,9 @@ tasks.register("printVersionName") {
 
 android {
     namespace = "com.msp1974.vacompanion"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) {minorApiLevel = 2}
+    }
 
     val versionPropsFile = file("../version.properties")
     var code = 0
@@ -63,10 +65,6 @@ android {
     buildTypes {
         debug {
             isMinifyEnabled = false
-            ndk {
-                abiFilters.add("arm64-v8a")
-                abiFilters.add("armeabi-v7a")
-            }
         }
         release {
             isMinifyEnabled = true
@@ -77,10 +75,38 @@ android {
             )
             signingConfig = signingConfigs.getByName("release")
             ndk {
-                abiFilters.add("arm64-v8a")
-                abiFilters.add("armeabi-v7a")
                 debugSymbolLevel = "FULL"
             }
+        }
+    }
+
+    // Two flavors so the "all ARM" APK doesn't also carry x86 libraries:
+    //   arm -> universal APK (arm64-v8a + armeabi-v7a) plus one APK per ARM ABI
+    //   x86 -> x86_64 only (webrtc-apm ships no 32-bit x86 library)
+    flavorDimensions += "abi"
+    productFlavors {
+        create("arm") {
+            dimension = "abi"
+            ndk {
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            }
+        }
+        create("x86") {
+            dimension = "abi"
+            ndk {
+                abiFilters += listOf("x86_64")
+            }
+        }
+    }
+
+    // Per-ABI APKs. For the arm flavor the "universal" APK is the combined ARM one,
+    // because it contains only the ABIs left by the flavor's abiFilters.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64")
+            isUniversalApk = true
         }
     }
     compileOptions {
@@ -95,8 +121,13 @@ android {
 androidComponents {
     onVariants { variant ->
         variant.outputs.forEach { output ->
-            val name = "vaca-${variant.outputs.first().versionName.get()}-${variant.name}.apk"
-            (output as? com.android.build.api.variant.impl.VariantOutputImpl)?.outputFileName?.set(name)
+            val impl = output as? com.android.build.api.variant.impl.VariantOutputImpl ?: return@forEach
+            val abi = impl.filters
+                .firstOrNull { it.filterType == com.android.build.api.variant.FilterConfiguration.FilterType.ABI }
+                ?.identifier ?: "universal"
+            // e.g. vaca-0.14.2-arm-release-universal.apk, vaca-0.14.2-arm-release-arm64-v8a.apk
+            val name = "vaca-${impl.versionName.get()}-${variant.flavorName}-${variant.buildType}-$abi.apk"
+            impl.outputFileName.set(name)
         }
     }
 }
@@ -159,4 +190,6 @@ dependencies {
     implementation(libs.mlkit.face.detection)
     implementation(libs.hilt.android)
     ksp(libs.hilt.android.compiler)
+    ksp("org.jetbrains.kotlin:kotlin-metadata-jvm:2.5.0")
+    annotationProcessor("org.jetbrains.kotlin:kotlin-metadata-jvm:2.5.0")
 }
