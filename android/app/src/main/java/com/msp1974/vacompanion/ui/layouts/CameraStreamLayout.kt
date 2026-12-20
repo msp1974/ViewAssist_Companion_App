@@ -1,0 +1,237 @@
+package com.msp1974.vacompanion.ui.layouts
+
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import android.view.ViewGroup
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowLeft
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.msp1974.vacompanion.device.camera.CameraAvailability
+import com.msp1974.vacompanion.ui.VAViewModel
+import android.graphics.RectF
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * The on-device camera preview, shown from Settings. Runs on the camera feed shared via
+ * [com.msp1974.vacompanion.device.camera.CameraController], so it displays alongside - rather
+ * than instead of - motion/face detection and the RTSP stream.
+ */
+@Composable
+fun CameraStreamLayout(
+    viewModel: VAViewModel,
+    onBack: () -> Unit
+) {
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
+
+    val vaUiState by viewModel.vacaState.collectAsState()
+    val availability = vaUiState.cameraAvailability
+
+    var showMotionIndicator by remember { mutableStateOf(false) }
+    var hideJob by remember { mutableStateOf<Job?>(null) }
+
+    DisposableEffect(view) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
+    }
+
+    DisposableEffect(Unit) {
+        viewModel.setCameraStreamActive(true)
+        viewModel.refreshCameraAvailability()
+        onDispose {
+            viewModel.setCameraStreamActive(false)
+            viewModel.detachPreviewSurface()
+            hideJob?.cancel()
+        }
+    }
+
+    LaunchedEffect(vaUiState.lastMotionResult) {
+        if (vaUiState.lastMotionResult?.hasMotion == true) {
+            showMotionIndicator = true
+            hideJob?.cancel()
+            hideJob = scope.launch {
+                delay(1000)
+                showMotionIndicator = false
+            }
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+    ) {
+        when (availability) {
+            CameraAvailability.READY -> {
+                AndroidView(
+                    factory = { ctx ->
+                        SurfaceView(ctx).apply {
+                            layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT
+                            )
+                            holder.addCallback(object : SurfaceHolder.Callback {
+                                override fun surfaceCreated(holder: SurfaceHolder) {}
+
+                                override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                                    if (width > 0 && height > 0) {
+                                        viewModel.attachPreviewSurface(holder.surface, width, height)
+                                    }
+                                }
+
+                                override fun surfaceDestroyed(holder: SurfaceHolder) {
+                                    viewModel.detachPreviewSurface()
+                                }
+                            })
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            CameraAvailability.NO_PERMISSION -> CameraUnavailableMessage("Camera permission not granted")
+            CameraAvailability.IN_USE -> CameraUnavailableMessage("Camera is in use elsewhere")
+            CameraAvailability.NO_VIDEO -> CameraUnavailableMessage("Camera is not producing video")
+            CameraAvailability.NO_CAMERA -> CameraUnavailableMessage("No front camera available")
+        }
+
+        // Motion Visualization Overlay
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            vaUiState.lastMotionResult?.let { result ->
+                // The preview fits the whole upright image in the view (see TeeOutput.fit), so the
+                // boxes are drawn within where that image is, not across the whole view.
+                val turned = result.rotation % 180 != 0
+                val imageAspect = viewModel.previewImageAspect()
+                    ?: if (turned) result.height.toFloat() / result.width else result.width.toFloat() / result.height
+                val imageW: Float
+                val imageH: Float
+                if (imageAspect > size.width / size.height) {
+                    imageW = size.width
+                    imageH = size.width / imageAspect
+                } else {
+                    imageH = size.height
+                    imageW = size.height * imageAspect
+                }
+                val originX = (size.width - imageW) / 2
+                val originY = (size.height - imageH) / 2
+
+                result.boundingBoxes.forEach { rect ->
+                    val rotatedRect = viewModel.mapToPreview(rect) ?: transformRect(rect, result.rotation)
+
+                    val left = rotatedRect.left
+                    val top = rotatedRect.top
+                    val right = rotatedRect.right
+                    val bottom = rotatedRect.bottom
+
+                    drawRect(
+                        color = Color.Red,
+                        topLeft = Offset(x = originX + left * imageW, y = originY + top * imageH),
+                        size = Size(width = (right - left) * imageW, height = (bottom - top) * imageH),
+                        style = Stroke(width = 2.dp.toPx())
+                    )
+                }
+            }
+        }
+
+        // Overlay Header with Back Button
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopStart),
+            color = Color.Black.copy(alpha = 0.5f)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Default.ArrowLeft,
+                        contentDescription = "Back",
+                        tint = Color.White
+                    )
+                }
+                Text(
+                    text = "Camera Stream",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(start = 8.dp),
+                    color = Color.White
+                )
+
+                if (showMotionIndicator) {
+                    Spacer(modifier = Modifier.weight(1f))
+                    Surface(
+                        color = Color.Red,
+                        shape = MaterialTheme.shapes.medium
+                    ) {
+                        Text(
+                            text = vaUiState.motionDetectionMode.uppercase(),
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CameraUnavailableMessage(message: String) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text(text = message, color = Color.White, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+private fun transformRect(rect: RectF, rotation: Int): RectF {
+    // 1. Start with SENSOR coordinates (normalized 0..1)
+    // For front camera, we mirror the sensor X axis FIRST.
+    // This is because the camera itself is a mirror.
+    val cx1 = 1f - rect.right
+    val cy1 = rect.top
+    val cx2 = 1f - rect.left
+    val cy2 = rect.bottom
+
+    // 2. Now apply rotation to the mirrored sensor coordinates to match display
+    return when (rotation) {
+        90 -> RectF(1f - cy2, cx1, 1f - cy1, cx2)
+        180 -> RectF(1f - cx2, 1f - cy2, 1f - cx1, 1f - cy1)
+        270 -> RectF(cy1, 1f - cx2, cy2, 1f - cx1)
+        else -> RectF(cx1, cy1, cx2, cy2)
+    }
+}
