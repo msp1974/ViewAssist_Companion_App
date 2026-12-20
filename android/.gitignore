@@ -84,3 +84,25 @@ scripts/common.ps1
 scripts/mute.ps1
 .claude/commands/mute.md
 .claude/commands/unmute.md
+
+# Kotlin compiler session/metadata
+.kotlin/
+# Heap dumps
+*.hprof
+# Per-flavor build outputs written under app/ by the arm/x86 product flavors
+app/arm/
+app/x86/
+# Android Studio / Gradle misc
+/captures
+.cxx
+*.apks
+*.ap_
+*.idea/
+.gradle
+# Native build output of the C++ modules
+**/.cxx/
+**/.externalNativeBuild/
+# Signing and secrets
+keystore.properties
+*.pepk
+*.p12
