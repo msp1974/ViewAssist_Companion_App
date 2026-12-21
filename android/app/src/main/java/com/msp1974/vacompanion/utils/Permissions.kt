@@ -50,6 +50,13 @@ class Permissions(
         @RequiresApi(Build.VERSION_CODES.TIRAMISU)
         const val POST_NOTIFICATIONS = Manifest.permission.POST_NOTIFICATIONS
 
+        // Android 17 (API 37) gates local network access (TCP/UDP/multicast/mDNS to LAN
+        // addresses) behind this runtime permission. Without it the Wyoming server and mDNS
+        // advertisement silently fail, so Home Assistant can't discover or reach the device.
+        const val ACCESS_LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
+        private const val LOCAL_NETWORK_MIN_SDK = 37
+
+        fun needsLocalNetworkPermission(): Boolean = Build.VERSION.SDK_INT >= LOCAL_NETWORK_MIN_SDK
     }
 
     // --- Requesting ---
@@ -170,6 +177,16 @@ class Permissions(
             }
         }
 
+        if (needsLocalNetworkPermission()) {
+            if (hasPermission(ACCESS_LOCAL_NETWORK)) {
+                config.hasLocalNetworkPermission = true
+                Timber.d("Permission: ACCESS_LOCAL_NETWORK = true")
+            } else {
+                Timber.d("Permission: ACCESS_LOCAL_NETWORK = false")
+                required += ACCESS_LOCAL_NETWORK
+            }
+        }
+
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             if (hasPermission(WRITE_EXTERNAL_STORAGE)) {
                 config.hasWriteExternalStoragePermission = true
@@ -196,6 +213,9 @@ class Permissions(
         val permissions = mutableListOf(RECORD_AUDIO)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             permissions.add(POST_NOTIFICATIONS)
+        }
+        if (needsLocalNetworkPermission()) {
+            permissions.add(ACCESS_LOCAL_NETWORK)
         }
 
         for (permission in permissions) {

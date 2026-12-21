@@ -128,6 +128,7 @@ class APPConfig @Inject constructor(val context: Context) {
     var hasRecordAudioPermission: Boolean = false
     var hasPostNotificationPermission: Boolean = false
     var hasWriteExternalStoragePermission: Boolean = false
+    var hasLocalNetworkPermission: Boolean = false
 
     // Delegates.observable (unlike its siblings above) so CameraController and the foreground
     // service can react immediately to a permission grant/revoke rather than only on next bind.

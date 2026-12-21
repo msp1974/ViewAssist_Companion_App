@@ -23,7 +23,12 @@ class Zeroconf(
     private var registered = false
     private var stopped = true
 
-    private val listener = object : NsdManager.RegistrationListener {
+    // A RegistrationListener can't be reused once registerService() has been called with it, even
+    // if that call threw (e.g. SecurityException without ACCESS_LOCAL_NETWORK): later attempts then
+    // fail with "listener already in use" forever. So each attempt gets a fresh listener.
+    private var listener: NsdManager.RegistrationListener? = null
+
+    private fun newListener() = object : NsdManager.RegistrationListener {
         override fun onServiceRegistered(info: NsdServiceInfo) {
             registered = true
             Timber.d("Wyoming: advertised as ${info.serviceName} on port $port")
@@ -55,7 +60,7 @@ class Zeroconf(
         handler.removeCallbacksAndMessages(null)
         if (registered) {
             try {
-                nsdManager.unregisterService(listener)
+                listener?.let { nsdManager.unregisterService(it) }
             } catch (e: Exception) {
                 Timber.w("Wyoming: error unregistering mDNS service: $e")
             }
@@ -74,8 +79,10 @@ class Zeroconf(
             setAttribute("board", identity.model)
             setAttribute("network", "wifi")
         }
+        val attemptListener = newListener()
+        listener = attemptListener
         try {
-            nsdManager.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener)
+            nsdManager.registerService(info, NsdManager.PROTOCOL_DNS_SD, attemptListener)
         } catch (e: Exception) {
             Timber.e("Wyoming: error registering mDNS service: $e")
             if (!stopped) handler.postDelayed({ if (!stopped) register() }, RETRY_MS)

@@ -263,7 +263,23 @@ class MainActivity : AppCompatActivity(), EventListener, ComponentCallbacks2 {
             if (config.pairedDeviceId.isNotEmpty()) {
                 config.uuid = config.storedOrLegacyUuid()
             }
-            initialise()
+            if (Permissions.needsLocalNetworkPermission() && !permissions.hasPermission(Permissions.ACCESS_LOCAL_NETWORK)) {
+                // Android 17+ blocks the Wyoming server, mDNS and UDP broadcast without this, and
+                // installs onboarded before it was required would otherwise never be asked.
+                // Wake the screen so the system dialog is visible, then carry on either way
+                // (if denied, the Permissions button on the connection screen stays red).
+                Timber.i("Local network permission missing - requesting before initialising")
+                screenOffStartUp = false
+                setScreenSettings()
+                permissions.requestPermission(Permissions.ACCESS_LOCAL_NETWORK) { granted ->
+                    Timber.i("ACCESS_LOCAL_NETWORK granted = $granted")
+                    config.hasLocalNetworkPermission = granted
+                    updatePermissionStatus()
+                    initialise()
+                }
+            } else {
+                initialise()
+            }
         }
     }
 
