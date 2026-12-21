@@ -77,7 +77,8 @@ std::string to_std_string(JNIEnv* env, jstring s) {
 }
 
 // sendspin-cpp logs to stderr, which Android discards. Splice a pipe over fd 2 and forward each
-// line to logcat. Process-wide, so done once. Lines look like "<severity> <tag>: <message>".
+// line to logcat. Process-wide, so done once. Lines look like "<severity> <tag>: <message>"
+// where the tag starts with "sendspin"; anything else on stderr is ignored.
 std::once_flag g_stderr_once;
 
 void forward_stderr_to_logcat() {
@@ -98,7 +99,9 @@ void forward_stderr_to_logcat() {
                 while ((eol = pending.find('\n')) != std::string::npos) {
                     const std::string line = pending.substr(0, eol);
                     pending.erase(0, eol + 1);
-                    if (line.empty()) continue;
+                    // fd 2 is process-wide, so Chromium (WebView console) and TFLite also land
+                    // here and are already in logcat. Forward only sendspin-cpp's own lines.
+                    if (line.size() < 10 || line.compare(1, 9, " sendspin") != 0) continue;
                     int prio = ANDROID_LOG_INFO;
                     switch (line[0]) {
                         case 'E': prio = ANDROID_LOG_ERROR; break;
