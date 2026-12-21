@@ -56,6 +56,8 @@ class MicrophoneInput (
     // null mid-swap and throw, permanently killing wake-word capture (see issue #65).
     private val audioRecordLock = Any()
     private var audioRecord: AudioRecord? = null
+    @Volatile internal var generation = 0L
+        private set
 
     // Set (under audioRecordLock) by close(). Route-change callbacks arrive on the main thread
     // and can race a close() on another thread - without this, one that had already passed its
@@ -143,6 +145,7 @@ class MicrophoneInput (
             }
             audioRecord = null
             audioRecord = createAudioRecord()
+            generation++
         }
     }
 

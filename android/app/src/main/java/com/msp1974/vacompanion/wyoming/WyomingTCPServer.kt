@@ -189,13 +189,10 @@ abstract class WyomingTCPServer(private val context: Context, val deviceManager:
                                 }
                                 Timber.d("Client disconnected: $clientId.  Total: ${clients.size}")
 
-                                if (clientId == satellite?.clientId) {
-                                    satellite?.clientId = ""
-                                }
+                                satellite?.disconnect(clientId)
 
                                 if (clients.isEmpty()) {
                                     Timber.d("No clients connected")
-                                    satellite?.clientId = ""
                                     disconnectionMonitor()
                                 }
                                 updateStatus()
@@ -325,7 +322,7 @@ abstract class WyomingTCPServer(private val context: Context, val deviceManager:
                     var processed = false
                     while (retryCount > 0) {
                         if (satellite != null && satellite?.state != SatelliteState.STOPPED) {
-                            satellite?.processMessage(packet)
+                            satellite?.processMessage(clientId, packet)
                             processed = true
                             break
                         } else {
@@ -451,9 +448,7 @@ abstract class WyomingTCPServer(private val context: Context, val deviceManager:
                     type: String,
                     data: JsonObject,
                     payload: ByteArray
-                ) {
-                    sendMessage(clientId, type, data, payload)
-                }
+                ): Boolean = sendMessage(clientId, type, data, payload)
             }.also { newSatellite ->
                 unregisterNSD()
                 scope.launch { newSatellite.start() }
@@ -501,16 +496,16 @@ abstract class WyomingTCPServer(private val context: Context, val deviceManager:
         clients[clientId]?.handler?.writeMessage(packet)
     }
 
-    fun sendMessage(clientId: String, type: String, data: JsonObject, payload: ByteArray = ByteArray(0)) {
-        val packet = WyomingPacket(type, data, payload)
-        if (satellite != null && clientId != ""   && clientId == satellite?.clientId) {
+    fun sendMessage(clientId: String, type: String, data: JsonObject, payload: ByteArray = ByteArray(0)): Boolean {
+        if (clientId.isNotEmpty() && clientId == satellite?.clientId) {
+            val packet = WyomingPacket(type, data, payload)
             if (type !in IGNORED_LOG_EVENTS) {
                 Timber.d("Sending -> $clientId: ${packet.toMap()}")
             }
-            clients[clientId]?.handler?.writeMessage(packet)
-        } else {
-            Timber.w("Failed sending -> $clientId: ${packet.toMap()}. No connection with that client id")
+            return clients[clientId]?.handler?.writeMessage(packet) == true
         }
+        Timber.w("Failed sending $type to $clientId. Connection is no longer active")
+        return false
     }
 
     private fun updateStatus() {

@@ -1,6 +1,7 @@
 package com.msp1974.vacompanion.wakeword
 
 import android.content.Context
+import com.msp1974.vacompanion.audio.MicFrame
 import com.msp1974.vacompanion.device.DeviceManager
 import com.msp1974.vacompanion.settings.APPConfig
 import com.msp1974.vacompanion.utils.Helpers.Companion.round
@@ -16,7 +17,7 @@ open class WakeWordEngine(
     val context: Context,
     val deviceManager: DeviceManager,
     val engine: WakeWordEngineModel,
-    private val audio: Flow<ShortArray>,
+    private val audio: Flow<MicFrame>,
 ) {
 
     private var activeWakeWords: List<String> = listOf()
@@ -138,11 +139,9 @@ open class WakeWordEngine(
                 engineInstance!!.start()!!.collect {
                     when (it) {
                         is WakeWordEngineProvider.AudioResult.WakeDetected -> {
-                            val detectInfo = WakeWordEngineProvider.WakeWordDetection(
-                                it.detection.wakeWordId,
-                                it.detection.wakeWord,
-                                it.detection.score >= config.wakeWordThreshold,
-                                it.detection.score.round(2)
+                            val detectInfo = it.detection.copy(
+                                detected = it.detection.score >= config.wakeWordThreshold,
+                                score = it.detection.score.round(2),
                             )
                             emit(WakeWordEngineProvider.AudioResult.WakeDetected(detectInfo))
                         }
