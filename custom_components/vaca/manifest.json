@@ -3,7 +3,8 @@
   "name": "View Assist Companion App",
   "after_dependencies": [
     "go2rtc",
-    "stream"
+    "stream",
+    "voice_support"
   ],
   "codeowners": [
     "@msp1974"
