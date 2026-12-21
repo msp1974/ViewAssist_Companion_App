@@ -292,6 +292,7 @@ abstract class SatelliteWakeWorkHandler(
         )
 
         holdLastDetectionLevel(detection.score)
+        BroadcastSender.sendBroadcast(context, BroadcastSender.WAKE_WORD_DETECTED)
         onWakeWordDetected(detection)
     }
 
