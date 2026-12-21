@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.AssetManager
 import com.msp1974.vacompanion.audio.AudioDSP
+import com.msp1974.vacompanion.audio.MicFrame
 import com.msp1974.vacompanion.device.DeviceManager
 import com.msp1974.vacompanion.settings.APPConfig
 import com.msp1974.vacompanion.wakeword.WakeWordEngineModel
@@ -32,7 +33,7 @@ class OpenWakeWordEngine(
     //val activeStopWords: List<String>,
     val availableWakeWords: List<WakeWordWithId>,
     //val availableStopWords: List<WakeWordWithId>,
-    private val audio: Flow<ShortArray>,
+    private val audio: Flow<MicFrame>,
     muted: Boolean = false,
     private val detectionCooldownMs: Long = 2000L,
 ): WakeWordEngineProvider() {
@@ -156,7 +157,8 @@ class OpenWakeWordEngine(
             val wakeWords = activeWakeWords
             try {
                 emit(AudioResult.EngineStatus("Started"))
-                audio.collect { frame ->
+                audio.collect { micFrame ->
+                    val frame = micFrame.samples
                     val frameTimestamp = System.currentTimeMillis()
 
                     if (config.diagnosticsEnabled) {
@@ -174,7 +176,10 @@ class OpenWakeWordEngine(
                         val lastScore = lastScores[detection.wakeWordId] ?: 0f
                         if (detection.score > 0.1f || lastScore > 0.1f) {
                             if (detection.wakeWordId in wakeWords) {
-                                emit(AudioResult.WakeDetected(detection.copy(timestamp = frameTimestamp)))
+                                emit(AudioResult.WakeDetected(detection.copy(
+                                    timestamp = frameTimestamp,
+                                    boundarySample = _audioProcessor.featureEndOffset?.let { micFrame.startSample + it },
+                                )))
                             }
                         }
                         lastScores[detection.wakeWordId] = detection.score
