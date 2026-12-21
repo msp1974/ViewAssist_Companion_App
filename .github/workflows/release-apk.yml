@@ -1,0 +1,108 @@
+name: Release APK
+
+# When a release is published, build the ARM debug APK and the ARM signed release
+# APK and attach them to that release as vaca-<version>.apk and
+# vaca-<version>-signed-release.apk.
+on:
+  release:
+    types: [published]
+  # Re-run for an existing release (e.g. if the build failed)
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to build and attach the APK to (e.g. v0.15.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write # upload the APK to the release
+
+concurrency:
+  group: release-apk-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - name: Checkout the release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Create google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+
+      - name: Read version
+        id: version
+        run: |
+          VERSION=$(sed -n 's/^[[:space:]]*versionName = "\(.*\)"/\1/p' app/build.gradle.kts | head -n1)
+          if [ -z "$VERSION" ]; then
+            echo "::error::Could not read versionName from android/app/build.gradle.kts"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [ "${TAG#v}" != "$VERSION" ]; then
+            echo "::warning::Release tag '$TAG' does not match versionName '$VERSION'. The APK is named after versionName."
+          fi
+
+      - name: Build ARM debug APK
+        run: ./gradlew --no-daemon :app:assembleArmDebug
+
+      - name: Decode signing keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_FILE }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::Secret KEYSTORE_FILE is not set (base64 of the release keystore)"
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+
+      - name: Build ARM signed release APK
+        env:
+          KEYSTORE_FILE: ${{ runner.temp }}/release.keystore
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew --no-daemon :app:assembleArmRelease
+
+      - name: Remove keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.keystore"
+
+      - name: Name the APKs
+        id: apk
+        run: |
+          # The arm flavor also produces per-ABI split APKs; the universal one contains
+          # both ARM ABIs (arm64-v8a + armeabi-v7a) and is the one to publish.
+          V="${{ steps.version.outputs.version }}"
+          DEBUG_SRC=$(ls app/build/outputs/apk/arm/debug/*-universal.apk | head -n1)
+          RELEASE_SRC=$(ls app/build/outputs/apk/arm/release/*-universal.apk | head -n1)
+          cp "$DEBUG_SRC" "vaca-$V.apk"
+          cp "$RELEASE_SRC" "vaca-$V-signed-release.apk"
+          echo "debug=android/vaca-$V.apk" >> "$GITHUB_OUTPUT"
+          echo "release=android/vaca-$V-signed-release.apk" >> "$GITHUB_OUTPUT"
+
+      - name: Add APKs to the release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        working-directory: ${{ github.workspace }}
+        run: gh release upload "$TAG" "${{ steps.apk.outputs.debug }}" "${{ steps.apk.outputs.release }}" --clobber --repo "${{ github.repository }}"

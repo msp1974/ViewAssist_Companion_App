@@ -45,7 +45,12 @@ internal class AudioProcessor(
         melSpectrogramBuffer = Array(WINDOW_SIZE) { FloatArray(MEL_SPEC_FRAMES) { 1.0f} }
     }
 
+    // Offset within the last input read of the newest features consumed by the model.
+    var featureEndOffset: Int? = null
+        private set
+
     fun getAudioFeatures(audioBuffer: FloatArray): Array<Array<FloatArray>> {
+        featureEndOffset = null
         streamingFeatures(audioBuffer)
         return getFeatures(16, -1)
     }
@@ -104,6 +109,7 @@ internal class AudioProcessor(
                 }
             }
 
+            featureEndOffset = audioBuffer.size - rawDataRemainder.size
             processedSamples = accumulatedSamples
             accumulatedSamples = 0
         }

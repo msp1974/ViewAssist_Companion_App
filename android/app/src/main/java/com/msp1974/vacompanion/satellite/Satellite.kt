@@ -13,6 +13,7 @@ import androidx.core.net.toUri
 import com.msp1974.vacompanion.audio.AudioDSP
 import com.msp1974.vacompanion.audio.AudioOutputRouter
 import com.msp1974.vacompanion.audio.DetectionBuffer
+import com.msp1974.vacompanion.audio.WakeAudioBuffer
 import com.msp1974.vacompanion.audio.MicLevelMonitor
 import com.msp1974.vacompanion.audio.MicrophoneAudioStream
 import com.msp1974.vacompanion.broadcasts.BroadcastSender
@@ -47,6 +48,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -58,6 +60,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -81,7 +84,7 @@ import kotlin.time.Duration.Companion.seconds
 
 interface ISatelliteEvent {
     fun onEvent(event: String, data: JsonObject)
-    fun sendSatelliteMessage(clientId: String, type: String, data: JsonObject, payload: ByteArray = ByteArray(0))
+    fun sendSatelliteMessage(clientId: String, type: String, data: JsonObject, payload: ByteArray = ByteArray(0)): Boolean
 }
 
 enum class AudioRouteOption { NONE, DETECT, STREAM}
@@ -92,7 +95,37 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
     val config = deviceManager.config
     val deviceInfo = deviceManager.deviceInfo
 
-    var clientId = clientIdString
+    @Volatile var clientId = clientIdString
+        private set
+    @Volatile private var wakeWordAudioOffer = WakeWordAudioOffer()
+
+    @Synchronized
+    private fun updateConnection(newClientId: String, expectedClientId: String? = null): Boolean {
+        if (expectedClientId != null && clientId != expectedClientId) return false
+        wakeWordAudioOffer = WakeWordAudioOffer()
+        clientId = newClientId
+        return true
+    }
+
+    @Synchronized
+    fun disconnect(clientId: String) {
+        if (updateConnection("", clientId)) {
+            abortAudioStream()
+            stopConnectionBoundPipeline()
+        }
+    }
+
+    private fun stopConnectionBoundPipeline() {
+        val pipeline = audioPipeline?.takeIf { it.isConnectionBound } ?: return
+        if (pipeline.pipelineStage == PipelineStage.ENDED && audioPipeline === pipeline) {
+            audioPipeline = null
+            restartOnContinueConversation = false
+            mediaManager.voicePlayer.stop()
+            notifyPipelineCompleted()
+        } else {
+            pipeline.stop()
+        }
+    }
     val mediaManager: SatelliteMediaManager = SatelliteMediaManager(context, config)
 
     var sensorJob: Job? = null
@@ -105,7 +138,7 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
     private val firebase = FirebaseManager.getInstance(context)
 
     private var wakeWordHandler: SatelliteWakeWorkHandler? = null
-    private var audioPipeline: SatelliteAudioPipeline? = null
+    @Volatile private var audioPipeline: SatelliteAudioPipeline? = null
     @Volatile private var audioStream: SatelliteAudioStream? = null
     private var audioPipelineLastStateChange = System.currentTimeMillis()
 
@@ -139,7 +172,7 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
 
     private var lastAudioLevel = 0f
     private var lastDetectionLevel = 0f
-    private var restartOnContinueConversation = false
+    @Volatile private var restartOnContinueConversation = false
 
     private val audioLogManager: SatelliteAudioLog = SatelliteAudioLog(config).apply {
         onPlaybackStatusChanged = { playing ->
@@ -322,10 +355,13 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
         sendAudioSettingsIfChanged(force = true)
     }
 
+    @Synchronized
     fun prepareSatelliteTakeover(clientId: String) {
         // This must run before WyomingTCPServer resumes reading the new connection.
         // Otherwise its settings event can arrive before initSettings is reset.
-        this.clientId = clientId
+        updateConnection(clientId)
+        abortAudioStream()
+        stopConnectionBoundPipeline()
         config.initSettings = false
     }
 
@@ -362,6 +398,7 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
 
     suspend fun stop() {
         state = SatelliteState.STOPPING
+        wakeWordAudioOffer = WakeWordAudioOffer()
         config.initSettings = false
         config.eventBroadcaster.removeListener(this)
         audioManager.unregisterAudioDeviceCallback(audioDeviceCallback)
@@ -394,10 +431,11 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
         return true
     }
 
-    suspend fun processMessage(packet: WyomingPacket) {
+    suspend fun processMessage(senderId: String, packet: WyomingPacket) {
+        if (packet.type != WyomingEvent.CUSTOM_EVENT && (senderId.isEmpty() || senderId != clientId)) return
         when (packet.type) {
-            WyomingEvent.CUSTOM_EVENT -> customEventHandler(clientId, packet)
-            WyomingEvent.AUDIO_START -> handleAudioStart(packet)
+            WyomingEvent.CUSTOM_EVENT -> customEventHandler(senderId, packet)
+            WyomingEvent.AUDIO_START -> handleAudioStart(senderId, packet)
             WyomingEvent.AUDIO_CHUNK -> audioStream?.audioChunk(packet)
             WyomingEvent.AUDIO_STOP -> audioStream?.audioStop()
             else -> {
@@ -511,14 +549,6 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
 
     @Volatile private var arbitratingWakeWord = false
 
-    // Audio kept from the moment a wake word was heard until this device knows whether it answers.
-    @Volatile private var detectionBuffer: DetectionBuffer? = null
-
-    private fun cancelDetectionBuffer() {
-        detectionBuffer?.cancel()
-        detectionBuffer = null
-    }
-
     /** True while a pipeline is genuinely in progress: started, and neither ended nor stuck. */
     fun isResponding(): Boolean {
         if (audioStream?.isActive == true) return true
@@ -544,17 +574,16 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
             microphone.level.peakDbfs(MicLevelMonitor.WAKE_WORD_WINDOW_MS), config.wakeLevelOffsetDb
         )
         VacaUdpBroadcast.instance?.reportInterruption(detection.score, level)
-        cancelDetectionBuffer()
-        audioStream?.abort()
-        audioPipeline?.stop()
-        audioPipeline = null
+        stopAudioPipeline()
         if (mediaManager.alarmPlayer.isSounding()) {
             handleAlarmAction(false)
         }
     }
 
     suspend fun handleWakeWordDetection(detection: WakeWordEngineProvider.WakeWordDetection) {
-        if (clientId.isEmpty()) {
+        val connectionOffer = wakeWordAudioOffer
+        val initiatingClientId = clientId
+        if (initiatingClientId.isEmpty()) {
             Timber.e("Unable to run audio pipeline. Satellite not connected to HA")
             val toastMessage = "No connection to Home Assistant.  Unable to respond to voice command."
             BroadcastSender.sendBroadcast(context, BroadcastSender.TOAST_MESSAGE, toastMessage)
@@ -569,18 +598,26 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
         if (arbitratingWakeWord) return
         arbitratingWakeWord = true
 
-        var buffer: DetectionBuffer? = null
+        var legacy: DetectionBuffer? = null
+        var wake: WakeAudioBuffer.Run? = null
+        val phrase = detection.wakeWord.trim()
+        suspend fun startLegacyCapture() {
+            legacy = DetectionBuffer(microphone.audio, scope)
+            playWakeWordDetectionSound()
+        }
         try {
             // Measured before the sound plays, so the device's own chime can't count towards it.
             val level = MicLevelMonitor.calibrated(
                 microphone.level.peakDbfs(MicLevelMonitor.WAKE_WORD_WINDOW_MS), config.wakeLevelOffsetDb
             )
 
-            // Every device that heard the wake word reacts at once: the sound tells the user it was
-            // heard, and the audio from now on is kept, so nothing said while the devices agree
-            // who answers is lost. Only the winner uses the audio; the others drop it.
-            buffer = DetectionBuffer(microphone.audio, scope).also { detectionBuffer = it }
-            playWakeWordDetectionSound()
+            if (detection.detected && detection.wakeWordId != "manual_wake" &&
+                config.sampleRate == 16000 && config.audioChannels == 1 && config.audioWidth == 2 &&
+                connectionOffer.supports(phrase)
+            ) {
+                wake = detection.boundarySample?.let(microphone::openWakeAudio)
+            }
+            if (wake == null) startLegacyCapture()
 
             val won = VacaUdpBroadcast.instance?.arbitrateWakeWord(
                 detection.score,
@@ -592,9 +629,15 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
                 return
             }
 
-            if (audioPipeline != null) {
-                audioPipeline?.stop()
-                audioPipeline = null
+            if (initiatingClientId != clientId || connectionOffer !== wakeWordAudioOffer) {
+                notifyPipelineCompleted()
+                return
+            }
+
+            if (wake != null && (wake.isCancelled || !connectionOffer.supports(phrase))) {
+                wake.cancel()
+                wake = null
+                startLegacyCapture()
             }
 
             // if wake up on ww, send event
@@ -603,15 +646,30 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
                 config.screenSaver = false
             }
             audioLogManager.onWakeWordDetected(detection.timestamp, detection.wakeWord, detection.score, level)
-            startAudioPipeline(PipelineStartMode.WAKE_WORD_DETECTED, detection.timestamp, buffer)
-            buffer = null // the pipeline owns it now
+            val wakeRun = wake
+            val legacyRun = legacy
+            startAudioPipeline(
+                PipelineStartMode.WAKE_WORD_DETECTED, detection.timestamp,
+                input = wakeRun?.frames ?: legacyRun?.frames ?: microphone.audio,
+                wakeWordAudio = wakeRun?.let { WakeWordAudio(phrase, it.boundarySamples) },
+                sendTo = if (wakeRun != null) initiatingClientId else null,
+                connectionOffer = if (wakeRun != null) connectionOffer else null,
+                releaseInput = {
+                    wakeRun?.cancel()
+                    legacyRun?.cancel()
+                },
+            )
+            wake = null
+            legacy = null
         } finally {
             arbitratingWakeWord = false
-            buffer?.let {
-                it.cancel()
-                if (detectionBuffer === it) detectionBuffer = null
-            }
+            wake?.cancel()
+            legacy?.cancel()
         }
+    }
+
+    private fun notifyPipelineCompleted() {
+        config.eventBroadcaster.notifyEvent(Event(VacaUdpBroadcast.EVENT_PIPELINE_COMPLETED, "", ""))
     }
 
     suspend fun playWakeWordDetectionSound() {
@@ -682,27 +740,40 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
     }
 
 
-    suspend fun handleAudioStart(packet: WyomingPacket) {
-        // A new stream replaces any still playing; the new one takes over the player.
-        audioStream?.abort(forceStopPlayer = false)
-        val stream = object : SatelliteAudioStream(scope, mediaManager) {
-            override fun onStreamStarted() {
-                audioPipeline?.ttsStreamActive = true
-            }
+    private suspend fun handleAudioStart(senderId: String, packet: WyomingPacket) {
+        val stream = synchronized(this) {
+            if (senderId != clientId) return
+            val streamConnection = wakeWordAudioOffer
+            val streamPipeline = audioPipeline
+            audioStream?.abort(forceStopPlayer = false)
+            object : SatelliteAudioStream(scope, mediaManager) {
+                override fun onStreamStarted() {
+                    streamPipeline?.ttsStreamStarted = true
+                }
 
-            override fun onStreamEnded() {
-                sendSatelliteMessage(clientId, WyomingEvent.PLAYED, buildJsonObject {}, ByteArray(0))
-                if (audioStream !== this) return
-                audioStream = null
-                // With a pipeline still running, the voice player is left for it to release.
-                val pipeline = audioPipeline
-                if (pipeline == null || pipeline.pipelineStage == PipelineStage.ENDED) {
-                    mediaManager.voicePlayer.stop(!restartOnContinueConversation)
+                override fun onStreamEnded() = synchronized(this@Satellite) {
+                    if (audioStream !== this || streamConnection !== wakeWordAudioOffer) return@synchronized
+                    sendSatelliteMessage(senderId, WyomingEvent.PLAYED, buildJsonObject {})
+                    // With a pipeline still running, the voice player is left for it to release.
+                    val pipeline = audioPipeline
+                    if (pipeline == null || pipeline.pipelineStage == PipelineStage.ENDED) {
+                        mediaManager.voicePlayer.stop(!restartOnContinueConversation)
+                    }
+                    audioStream = null
+                }
+            }.also { audioStream = it }
+        }
+        try {
+            stream.audioStart(packet)
+        } finally {
+            synchronized(this) {
+                if (audioStream === stream && !stream.isActive) {
+                    audioStream = null
+                    val stage = audioPipeline?.pipelineStage
+                    if (stage == null || stage == PipelineStage.ENDED) mediaManager.voicePlayer.stop()
                 }
             }
         }
-        audioStream = stream
-        stream.audioStart(packet)
     }
 
     suspend fun handleTranscribe(packet: WyomingPacket) {
@@ -711,27 +782,33 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
     }
 
     @OptIn(ExperimentalAtomicApi::class)
-    fun startAudioPipeline(
+    @Synchronized
+    private fun startAudioPipeline(
         startStage: PipelineStartMode,
         eventId: Long = System.currentTimeMillis(),
-        // Audio kept since the wake word was heard; the pipeline streams it, then live audio.
-        buffer: DetectionBuffer? = null,
+        input: Flow<ShortArray> = microphone.audio,
+        wakeWordAudio: WakeWordAudio? = null,
+        sendTo: String? = null,
+        connectionOffer: WakeWordAudioOffer? = null,
+        releaseInput: () -> Unit = {},
     ) {
         if (audioPipeline != null) {
             audioPipeline?.stop()
             audioPipeline = null
         }
-
-        audioPipeline = object: SatelliteAudioPipeline(context, scope, config, eventId, mediaManager, buffer?.frames ?: microphone.audio) {
-            override fun sendMessage(packet: WyomingPacket) {
-                sendSatelliteMessage(clientId, packet.type, packet.data, packet.payload)
+        val pipeline = object : SatelliteAudioPipeline(
+            context, scope, config, eventId, input, startStage, wakeWordAudio,
+            isConnectionBound = connectionOffer != null, releaseMicrophone = releaseInput,
+        ) {
+            override fun sendMessage(packet: WyomingPacket): Boolean {
+                if (connectionOffer != null && connectionOffer !== wakeWordAudioOffer) return false
+                return sendSatelliteMessage(sendTo ?: clientId, packet.type, packet.data, packet.payload)
             }
 
             override fun onStateChange(state: PipelineStage) {
                 Timber.d("Audio pipeline state: $state")
                 audioPipelineLastStateChange = System.currentTimeMillis()
-                // Past listening the kept audio is of no use any more.
-                if (state.ordinal > PipelineStage.VOICE_STARTED.ordinal) cancelDetectionBuffer()
+
                 // Refresh the diagnostics mode (detect/stream). Without a wake word engine there
                 // are no level updates to piggyback on, and the level drops to zero once the
                 // pipeline stops listening.
@@ -759,50 +836,71 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
                 audioLogManager.onErrorResponse(pipelineId, text)
             }
 
-            override fun onFinish(reason: PipelineEndReason, continueConversation: Boolean) {
-                Timber.i("Pipeline ended.  Restarting: $continueConversation")
-                cancelDetectionBuffer()
-                // A continuing conversation keeps other devices ducked until it really finishes.
-                // This device ducked the others when it won arbitration, so it always unducks them.
-                if (!(reason == PipelineEndReason.END_OF_PIPELINE && continueConversation)) {
-                    config.eventBroadcaster.notifyEvent(Event(VacaUdpBroadcast.EVENT_PIPELINE_COMPLETED, "", ""))
-                }
-                if (reason == PipelineEndReason.END_OF_PIPELINE) {
-                    if (continueConversation) {
-                        restartOnContinueConversation = true
-                        scope.launch {
-                            while (mediaManager.voicePlayer.isRunning()) {
-                                delay(10.milliseconds)
+            override fun onFinish(reason: PipelineEndReason, continueConversation: Boolean) = synchronized(this@Satellite) {
+                if (audioPipeline !== this) return@synchronized
+                val repeat = reason == PipelineEndReason.END_OF_PIPELINE && continueConversation &&
+                    audioPipeline === this && (connectionOffer == null || connectionOffer === wakeWordAudioOffer)
+                Timber.i("Pipeline ended.  Restarting: $repeat")
+                if (repeat) {
+                    restartOnContinueConversation = true
+                    val finishedPipeline = this
+                    scope.launch {
+                        // HA can publish pipeline-ended before its TTS audio-start task writes.
+                        // Allow a late stream only when HA actually announced a response.
+                        if (expectsTts && !ttsStreamStarted) {
+                            withTimeoutOrNull(SatelliteAudioStream.CHUNK_TIMEOUT_MS.milliseconds) {
+                                while (audioPipeline === finishedPipeline && audioStream == null && !ttsStreamStarted) {
+                                    delay(10.milliseconds)
+                                }
                             }
-                            startAudioPipeline(PipelineStartMode.CONTINUE_CONVERSATION)
                         }
-                        return
-                    } else {
-                        audioPipeline = null
-                        restartOnContinueConversation = false
+                        synchronized(this@Satellite) {
+                            if (audioPipeline === finishedPipeline && audioStream == null) {
+                                mediaManager.voicePlayer.stop()
+                            }
+                        }
+                        while (audioPipeline === finishedPipeline &&
+                            (audioStream != null || mediaManager.voicePlayer.isRunning())
+                        ) {
+                            delay(10.milliseconds)
+                        }
+                        synchronized(this@Satellite) {
+                            if (audioPipeline === finishedPipeline) {
+                                startAudioPipeline(
+                                    PipelineStartMode.CONTINUE_CONVERSATION,
+                                    sendTo = sendTo, connectionOffer = connectionOffer,
+                                )
+                            }
+                        }
                     }
-                } else {
-                    audioPipeline = null
-
+                    return@synchronized
                 }
+
+                restartOnContinueConversation = false
+                audioPipeline = null
+                if (audioStream == null && (!expectsTts || reason != PipelineEndReason.END_OF_PIPELINE)) {
+                    mediaManager.voicePlayer.stop()
+                }
+                notifyPipelineCompleted()
                 if (reason == PipelineEndReason.ERRORED && config.wakeWordSound != "none") {
                     playErrorSound()
                 }
             }
 
-        }.also {
-            mediaManager.voicePlayer.start()
-            it.run(startStage)
         }
+        restartOnContinueConversation = false
+        audioPipeline = pipeline
+        if (connectionOffer != null && connectionOffer !== wakeWordAudioOffer) {
+            pipeline.stop()
+        } else {
+            mediaManager.voicePlayer.start()
+        }
+        pipeline.run()
     }
 
     private suspend fun handleStopWord() {
         if (audioStream?.isStreaming == true) {
-            audioStream?.abort()
-            audioStream = null
-            audioPipeline?.stop()
-            audioPipeline = null
-            mediaManager.voicePlayer.stop()
+            stopAudioPipeline()
         }
 
         if (mediaManager.alarmPlayer.isSounding()) {
@@ -810,11 +908,21 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
         }
     }
 
-    fun stopAudioPipeline() {
-        audioStream?.abort()
+    private fun abortAudioStream() {
+        val stream = audioStream
         audioStream = null
-        audioPipeline?.stop()
+        stream?.abort()
+    }
+
+    @Synchronized
+    fun stopAudioPipeline() {
+        abortAudioStream()
+        val pipeline = audioPipeline
         audioPipeline = null
+        restartOnContinueConversation = false
+        pipeline?.stop()
+        mediaManager.voicePlayer.stop()
+        if (pipeline != null) notifyPipelineCompleted()
     }
 
     // *************************************************************************
@@ -827,6 +935,14 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
             WyomingCustomEventType.ACTION -> handleAction(packet.getProp("action"), packet)
             WyomingCustomEventType.SETTINGS -> handleSettings(packet.getProp("settings"))
             WyomingCustomEventType.CAPABILITIES -> handleCapabilities(clientId)
+            WyomingCustomEventType.WAKE_WORD_AUDIO -> updateWakeWordAudioOffer(clientId, packet)
+        }
+    }
+
+    @Synchronized
+    private fun updateWakeWordAudioOffer(senderId: String, packet: WyomingPacket) {
+        if (senderId.isNotEmpty() && senderId == clientId && state != SatelliteState.STOPPING) {
+            wakeWordAudioOffer.update(packet.data["phrases"])
         }
     }
 
