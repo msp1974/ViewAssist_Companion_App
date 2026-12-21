@@ -139,5 +139,14 @@
             android:name="com.google.firebase.provider.FirebaseInitProvider"
             android:authorities="${applicationId}.firebaseinitprovider"
             tools:node="remove" />
+
+        <!-- ONNX Runtime 1.32+ merges a telemetry provider that runs at process start, before
+             its native library is loaded, so it logs an UnsatisfiedLinkError plus a follow-on
+             "Receiver not registered" finalizer error on every launch. It only sends usage
+             telemetry, so remove it; wake word inference is unaffected. -->
+        <provider
+            android:name="ai.onnxruntime.TelemetryInitializer"
+            android:authorities="${applicationId}.onnxruntime_telemetry_initializer"
+            tools:node="remove" />
     </application>
 </manifest>
