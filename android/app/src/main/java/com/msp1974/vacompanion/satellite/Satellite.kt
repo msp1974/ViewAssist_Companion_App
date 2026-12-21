@@ -467,6 +467,10 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
                     sendDiagnostics(level, lastDetectionLevel)
                 }
 
+                override fun onNearMiss(detection: WakeWordEngineProvider.WakeWordDetection) {
+                    sendWakeWordNearMissStatus(detection)
+                }
+
             }.also {
                 Timber.d("Starting Wake Word Detection")
                 it.run()
@@ -589,8 +593,10 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
             ) ?: true
             if (!won) {
                 Timber.i("Another device is nearer to the speaker, not starting audio pipeline")
+                sendWakeWordDetectionStatus(detection, level, answered = false)
                 return
             }
+            sendWakeWordDetectionStatus(detection, level, answered = true)
 
             if (audioPipeline != null) {
                 audioPipeline?.stop()
@@ -672,6 +678,52 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
         }
     }
 
+
+    // A wake word that rose but stayed under the threshold: report its peak to Home Assistant
+    // (same fields as wake_word_detection), so the threshold can be tuned on real use.
+    private fun sendWakeWordNearMissStatus(detection: WakeWordEngineProvider.WakeWordDetection) {
+        val level = MicLevelMonitor.calibrated(
+            microphone.level.peakDbfs(MicLevelMonitor.WAKE_WORD_WINDOW_MS), config.wakeLevelOffsetDb
+        )
+        Timber.i("Wake word near miss: ${detection.wakeWord} peaked at ${detection.score}, threshold ${config.wakeWordThreshold}")
+        runCatching {
+            sendStatus(buildJsonObject {
+                putJsonObject("wake_word_near_miss") {
+                    put("event_id", detection.timestamp)
+                    put("timestamp", isoNow())
+                    put("wake_word", detection.wakeWord)
+                    put("wake_word_id", detection.wakeWordId)
+                    put("score", detection.score)
+                    put("threshold", config.wakeWordThreshold)
+                    level?.let { put("level", it) }
+                }
+            })
+        }.onFailure { Timber.e(it, "Unable to send wake word near miss status") }
+    }
+
+    // Tell Home Assistant about every wake word this device heard (also when another device
+    // answers), with the score and calibrated level, so detections can be tracked and tuned.
+    private fun sendWakeWordDetectionStatus(
+        detection: WakeWordEngineProvider.WakeWordDetection,
+        level: Float?,
+        answered: Boolean,
+    ) {
+        if (detection.wakeWordId == "manual_wake") return
+        runCatching {
+            sendStatus(buildJsonObject {
+                putJsonObject("wake_word_detection") {
+                    put("event_id", detection.timestamp)
+                    put("timestamp", isoNow())
+                    put("wake_word", detection.wakeWord)
+                    put("wake_word_id", detection.wakeWordId)
+                    put("score", detection.score)
+                    put("threshold", config.wakeWordThreshold)
+                    level?.let { put("level", it) }
+                    put("answered", answered)
+                }
+            })
+        }.onFailure { Timber.e(it, "Unable to send wake word detection status") }
+    }
 
     fun muteMicrophone(muted: Boolean) {
         runCatching {
