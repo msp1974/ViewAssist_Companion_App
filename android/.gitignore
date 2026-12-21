@@ -106,3 +106,4 @@ app/x86/
 keystore.properties
 *.pepk
 *.p12
+/.claude/scheduled_tasks.lock
