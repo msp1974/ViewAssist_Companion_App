@@ -123,7 +123,7 @@ abstract class SatelliteWakeWorkHandler(
                         "openwakeword_rt" -> WakeWordEngineModel.OPENWAKEWORD_RT
                         else -> WakeWordEngineModel.MICROWAKEWORD
                     },
-                    microphone.audio
+                    microphone.frames
                 )
                 engine?.setActiveWakeWords(listOf(config.wakeWord))
                 engine?.setActiveStopWords(listOf("stop"))

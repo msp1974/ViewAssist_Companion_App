@@ -34,16 +34,16 @@ class VAAsyncTcpClient(AsyncTcpClient):
 
     async def read_event(self) -> Event | None:
         """Read an event from the server."""
-        modified_event = None
-        forward_event = False
-        while not forward_event:
+        while True:
             try:
                 event = await super().read_event()
-                if self._on_receive_callback:
-                    forward_event, modified_event = self._on_receive_callback(event)
             except ConnectionResetError:
-                return None
-        return modified_event if modified_event else event
+                event = None
+            if self._on_receive_callback is None:
+                return event
+            forward_event, modified_event = self._on_receive_callback(event)
+            if forward_event or event is None:
+                return modified_event
 
     def can_write_event(self) -> bool:
         """Check if the client can write an event."""

@@ -1,6 +1,7 @@
 package com.msp1974.vacompanion.wakeword.microwakeword
 
 import android.content.Context
+import com.msp1974.vacompanion.audio.MicFrame
 import com.msp1974.vacompanion.wakeword.microwakeword.microwakeword.MicroWakeWord
 import com.msp1974.vacompanion.wakeword.microwakeword.microwakeword.MicroWakeWordDetector
 import com.msp1974.vacompanion.wakeword.models.WakeWordWithId
@@ -28,7 +29,7 @@ open class MicroWakeWordEngine (
     activeStopWords: List<String>,
     val availableWakeWords: List<WakeWordWithId>,
     val availableStopWords: List<WakeWordWithId>,
-    private val audio: Flow<ShortArray>,
+    private val audio: Flow<MicFrame>,
     muted: Boolean = false
 ): WakeWordEngineProvider() {
     private val config: APPConfig = deviceManager.config
@@ -71,7 +72,8 @@ open class MicroWakeWordEngine (
             try {
                 detector = createDetector(wakeWords, stopWords)
                 emit(AudioResult.EngineStatus("Started"))
-                audio.collect { frame ->
+                audio.collect { micFrame ->
+                    val frame = micFrame.samples
                     if (wakeWords != activeWakeWords.value || stopWords != activeStopWords.value) {
                         wakeWords = activeWakeWords.value
                         stopWords = activeStopWords.value
@@ -91,7 +93,7 @@ open class MicroWakeWordEngine (
                     }
 
                     // Always run audio through the models to keep their internal state up to date
-                    val detections = detector!!.detect(toByteBuffer(frame))
+                    val detections = detector!!.detect(toByteBuffer(frame), micFrame.startSample)
                     for (detection in detections) {
                         if (detection.score > 0.1f) {
                             if (detection.wakeWordId in wakeWords) {

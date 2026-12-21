@@ -204,12 +204,12 @@ abstract class WyomingClientHandler (
         return null
     }
 
-    fun writeMessage(packet: WyomingPacket) {
+    fun writeMessage(packet: WyomingPacket): Boolean {
         val result = writeBuffer.trySend(packet)
         if (!result.isSuccess) {
             Timber.e("Error writing packet to output buffer")
         }
-
+        return result.isSuccess
     }
 
     private suspend fun writeMessageInternal(packet: WyomingPacket) {

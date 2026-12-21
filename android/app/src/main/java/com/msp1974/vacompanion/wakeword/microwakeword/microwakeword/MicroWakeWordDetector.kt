@@ -15,12 +15,14 @@ class MicroWakeWordDetector(private val wakeWords: List<MicroWakeWord>) : AutoCl
     private val frontend = MicroFrontend()
     private val buffer = ByteBuffer.allocateDirect(BYTES_PER_CHUNK)
 
-    fun detect(audio: ByteBuffer): List<WakeWordEngineProvider.WakeWordDetection> {
+    fun detect(audio: ByteBuffer, startSample: Long): List<WakeWordEngineProvider.WakeWordDetection> {
         val detections = mutableListOf<WakeWordEngineProvider.WakeWordDetection>()
         buffer.fillFrom(audio)
         while (buffer.flip().remaining() == BYTES_PER_CHUNK) {
             val processOutput = frontend.processSamples(buffer)
             buffer.position(buffer.position() + processOutput.samplesRead * BYTES_PER_SAMPLE)
+            // The frontend can make a decision inside this read, with samples still pending.
+            val boundary = startSample + (audio.position() - buffer.remaining()) / BYTES_PER_SAMPLE
             buffer.compact()
             buffer.fillFrom(audio)
             if (processOutput.features.isEmpty())
@@ -36,7 +38,8 @@ class MicroWakeWordDetector(private val wakeWords: List<MicroWakeWord>) : AutoCl
                             wakeWord.id,
                             wakeWord.wakeWord,
                             result.detected,
-                            result.score
+                            result.score,
+                            boundarySample = boundary,
                         )
                     )
             }
