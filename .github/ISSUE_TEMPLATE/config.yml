@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and help (View Assist Discord)
+    url: https://discord.gg/3WXXfGAf8T
+    about: For setup help and general questions, please ask on the View Assist Discord server rather than opening an issue.

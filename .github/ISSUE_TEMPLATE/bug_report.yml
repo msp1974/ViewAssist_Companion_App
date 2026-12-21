@@ -1,0 +1,76 @@
+name: Bug report
+description: Something isn't working as expected
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug. Please search existing issues first to avoid duplicates.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear description of the problem, and what you expected to happen instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Go to ...
+        2. Say "..."
+        3. See error
+    validations:
+      required: true
+  - type: input
+    id: app-version
+    attributes:
+      label: VACA app version
+      description: Shown in the app's settings / about screen.
+      placeholder: e.g. 0.14.2
+    validations:
+      required: true
+  - type: input
+    id: integration-version
+    attributes:
+      label: VACA Home Assistant integration version
+      placeholder: e.g. 0.14.2
+  - type: input
+    id: ha-version
+    attributes:
+      label: Home Assistant version
+      placeholder: e.g. 2026.12.1
+  - type: input
+    id: device
+    attributes:
+      label: Device and Android version
+      placeholder: e.g. Echo Show 5 Gen1 LineageOS 18.1
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: Which part of the app is affected?
+      options:
+        - Wake word detection
+        - Voice pipeline / TTS
+        - Multi-device wake word arbitration
+        - Display / WebView / screen
+        - Media / Sendspin
+        - Bluetooth proxy
+        - Settings / configuration
+        - Home Assistant integration
+        - Other / not sure
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant app logs or Home Assistant logs (debug logging if possible). Please remove any tokens or personal details.
+      render: text
+  - type: textarea
+    id: extra
+    attributes:
+      label: Additional context
+      description: Screenshots, other devices on the network, anything else that may help.
