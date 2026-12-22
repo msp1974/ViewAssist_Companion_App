@@ -46,6 +46,7 @@ async def async_setup_entry(
             WyomingSatelliteDuckingVolumeNumber(device),
             WyomingSatelliteScreenBrightnessNumber(device),
             WyomingSatelliteWakeWordThresholdNumber(device),
+            WyomingSatelliteThinkingDelayNumber(device),
             WyomingSatelliteZoomLevelNumber(device),
             WyomingSatelliteTextSizeNumber(device),
         ]
@@ -486,3 +487,36 @@ class WyomingSatelliteRawProximityThresholdNumber(BaseFeedbackNumber):
         self._attr_native_value = value
         self.async_write_ha_state()
         self._device.set_custom_setting(self.entity_description.key, value)
+
+
+class WyomingSatelliteThinkingDelayNumber(BaseFeedbackNumber):
+    """Entity to represent the wait before the thinking sound starts (quick answers stay silent)."""
+
+    entity_description = NumberEntityDescription(
+        key="thinking_delay",
+        translation_key="thinking_delay",
+        icon="mdi:timer-outline",
+        entity_category=EntityCategory.CONFIG,
+        native_unit_of_measurement="s",
+    )
+    _attr_should_poll = False
+    _attr_native_min_value = 0
+    _attr_native_max_value = 10
+    _attr_native_value = 1.5
+    _attr_native_step = 0.5
+
+    async def async_added_to_hass(self) -> None:
+        """When entity is added to Home Assistant."""
+        await super().async_added_to_hass()
+
+        state = await self.async_get_last_state()
+        if state is not None and state.state not in ("unknown", "unavailable"):
+            await self.async_set_native_value(float(state.state))
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Set new value."""
+        self._attr_native_value = round(max(0.0, min(10.0, float(value))) * 2) / 2
+        self.async_write_ha_state()
+        self._device.set_custom_setting(
+            self.entity_description.key, self._attr_native_value
+        )
