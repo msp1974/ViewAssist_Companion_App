@@ -167,7 +167,9 @@ abstract class WyomingClientHandler (
             }
             bytes.write(b)
         }
-        return bytes.toString(Charsets.UTF_8.name()).trimEnd('\r')
+        return withContext(Dispatchers.IO) {
+            bytes.toString(Charsets.UTF_8.name())
+        }.trimEnd('\r')
     }
 
     private suspend fun readMessage(message: String): WyomingPacket? {
@@ -177,10 +179,10 @@ abstract class WyomingClientHandler (
 
             val dataLength = header["data_length"]?.jsonPrimitive?.intOrNull ?: 0
             val declaredPayloadLength = header["payload_length"]?.jsonPrimitive?.intOrNull ?: 0
-            if (dataLength < 0 || dataLength > MAX_DATA_BYTES) {
+            if (dataLength !in 0..MAX_DATA_BYTES) {
                 throw WyomingFrameException("data_length $dataLength outside 0..$MAX_DATA_BYTES")
             }
-            if (declaredPayloadLength < 0 || declaredPayloadLength > MAX_PAYLOAD_BYTES) {
+            if (declaredPayloadLength !in 0..MAX_PAYLOAD_BYTES) {
                 throw WyomingFrameException("payload_length $declaredPayloadLength outside 0..$MAX_PAYLOAD_BYTES")
             }
             val data = if (dataLength > 0) {
