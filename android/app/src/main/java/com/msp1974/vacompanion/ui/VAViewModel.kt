@@ -576,7 +576,7 @@ class VAViewModel @Inject constructor(
                     "IP Address" to (if (Helpers.isNetworkAvailable(config.context)) Helpers.getIpv4HostAddress() else ""),
                     "Port" to APPConfig.SERVER_PORT.toString(),
                     "Device ID" to config.uuid,
-                    "Paired to" to config.pairedDeviceId,
+                    "Paired to" to config.pairedInstanceName.ifEmpty { config.pairedDeviceId.ifEmpty { config.pairedInstanceId } },
                 )
            )
        }
@@ -696,6 +696,8 @@ class VAViewModel @Inject constructor(
 
     fun clearPairedDevice() {
         config.pairedDeviceId = ""
+        config.pairedInstanceId = ""
+        config.pairedInstanceName = ""
         config.accessToken = ""
         config.refreshToken = ""
         config.tokenExpiry = 0

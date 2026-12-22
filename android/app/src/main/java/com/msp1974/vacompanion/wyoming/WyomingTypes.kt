@@ -33,6 +33,7 @@ object WyomingCustomEventType {
     const val WAKE_WORD_AUDIO = "wake-word-audio"
     const val STATUS = "status"
     const val LOGS = "logs"
+    const val INSTANCE_INFO = "instance-info"
 }
 
 /**

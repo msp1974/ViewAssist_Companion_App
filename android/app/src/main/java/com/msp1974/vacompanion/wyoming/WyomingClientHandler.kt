@@ -79,6 +79,9 @@ abstract class WyomingClientHandler (
             }
         }
 
+    var instanceUUID: String = ""
+    var instanceName: String = ""
+
     suspend fun start() {
         try {
             writeHandlerJob = scope.launch {
