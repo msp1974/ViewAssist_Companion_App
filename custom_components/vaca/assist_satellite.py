@@ -16,7 +16,10 @@ from wyoming.satellite import RunSatellite
 from wyoming.wake import Detection
 
 from homeassistant.components import assist_pipeline, ffmpeg, intent
-from homeassistant.components.assist_pipeline import PipelineEvent
+from homeassistant.components.assist_pipeline import (
+    PipelineEvent,
+    async_get_pipelines,
+)
 from homeassistant.components.assist_satellite import (
     AssistSatelliteAnnouncement,
     AssistSatelliteEntityDescription,
@@ -146,6 +149,9 @@ class ViewAssistSatelliteEntity(WyomingAssistSatellite, VASatelliteEntity):
 
         # Incremented on every pipeline run so stale TTS timeouts can be ignored
         self._pipeline_run_count = 0
+        # The wake word that started the current voice interaction. It picks the assistant:
+        # the second wake word runs the second pipeline.
+        self._run_wake_word: str | None = None
         self._reset_wake_audio()
 
     async def async_added_to_hass(self) -> None:
@@ -247,6 +253,7 @@ class ViewAssistSatelliteEntity(WyomingAssistSatellite, VASatelliteEntity):
 
     async def on_restart(self) -> None:
         """Block until pipeline loop will be restarted."""
+        self._run_wake_word = None
         self._reset_wake_audio()
         _LOGGER.debug(
             "Satellite %s has been disconnected. Reconnecting in %s second(s)",
@@ -659,11 +666,53 @@ class ViewAssistSatelliteEntity(WyomingAssistSatellite, VASatelliteEntity):
 
         super().on_pipeline_event(event)
 
+    @callback
+    def _resolve_pipeline(self) -> str | None:
+        """Use the second assistant when the second wake word started this run."""
+        if self._heard_wake_word_2() and (
+            pipeline_entity_id := self.device.get_assistant_2_entity_id(self.hass)
+        ):
+            return self._selected_pipeline_id(pipeline_entity_id)
+        return super()._resolve_pipeline()
+
+    def _selected_pipeline_id(self, entity_id: str) -> str | None:
+        """Return the pipeline a pipeline select chose; None means the preferred one.
+
+        Done here rather than with Home Assistant's own helper, which older versions lack.
+        """
+        state = self.hass.states.get(entity_id)
+        if state is None or state.state == "preferred":
+            return None
+        for pipeline in async_get_pipelines(self.hass):
+            if pipeline.name == state.state:
+                return pipeline.id
+        return None
+
+    def _heard_wake_word_2(self) -> bool:
+        """Whether the wake word that started the current run is the second one."""
+        if not self._run_wake_word or not self.device.custom_settings:
+            return False
+        second = self.device.custom_settings.get("wake_word_2")
+        if not second or str(second).casefold() == "none":
+            return False
+        first = self.device.custom_settings.get("wake_word")
+        heard = self._run_wake_word.strip().casefold().replace("_", " ")
+        second_names = self.device.get_wake_word_phrases(str(second))
+        first_names = (
+            self.device.get_wake_word_phrases(str(first)) if first else set()
+        )
+        # Both set to the same word is one wake word: the first assistant answers.
+        return heard in second_names and heard not in first_names
+
     def _run_pipeline_once(
         self, run_pipeline: RunPipeline, wake_word_phrase: str | None = None
     ) -> None:
         """Run a pipeline once, tracking the run for TTS timeout handling."""
         self._pipeline_run_count += 1
+        # A follow-up run (continued conversation) has no wake word and keeps the assistant
+        # that was woken; a new wake word, spoken or not, chooses again.
+        if wake_word_phrase is not None:
+            self._run_wake_word = wake_word_phrase
         wake_audio, self._pending_wake_audio = self._pending_wake_audio, None
         boundary = None
         if (
@@ -726,6 +775,8 @@ class ViewAssistSatelliteEntity(WyomingAssistSatellite, VASatelliteEntity):
         """
         if self._client is None:
             raise ConnectionError("Satellite is not connected")
+
+        self._run_wake_word = None  # announcements use the first assistant
 
         if self._ffmpeg_manager is None:
             self._ffmpeg_manager = ffmpeg.get_ffmpeg_manager(self.hass)

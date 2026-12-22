@@ -55,12 +55,14 @@ class PeerPresence(
 
         /**
          * Whether a device listening for [peerWakeWord] could hear [wakeWord]. Unknown on either
-         * side counts as yes. A device with no wake word ("none") hears nothing.
+         * side counts as yes. A device with no wake word ("none") hears nothing. [peerWakeWord] may
+         * list several, comma separated.
          */
         fun competes(peerWakeWord: String?, wakeWord: String?): Boolean {
-            if (peerWakeWord == NO_WAKE_WORD) return false
             if (peerWakeWord == null || wakeWord == null) return true
-            return peerWakeWord.equals(wakeWord, ignoreCase = true)
+            // A device may listen for several wake words, announced comma separated.
+            val listening = peerWakeWord.split(',').map { it.trim() }.filter { it.isNotEmpty() && it != NO_WAKE_WORD }
+            return listening.any { it.equals(wakeWord, ignoreCase = true) }
         }
 
         private const val NO_WAKE_WORD = "none"

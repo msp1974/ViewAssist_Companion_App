@@ -74,6 +74,8 @@ abstract class SatelliteAudioPipeline(
     microphone: Flow<ShortArray>,
     private val pipelineStartMode: PipelineStartMode,
     private val wakeWordAudio: WakeWordAudio? = null,
+    // The wake word that started this pipeline, sent to HA when no negotiated wake audio names it.
+    private val wakeWordName: String? = null,
     internal val isConnectionBound: Boolean = false,
     releaseMicrophone: () -> Unit = {},
 ): IAudioPipeline {
@@ -295,7 +297,7 @@ abstract class SatelliteAudioPipeline(
         val detectionPacket = WyomingPacket(
             "detection",
             buildJsonObject {
-                put("name", wakeWordAudio?.phrase ?: config.wakeWord)
+                put("name", wakeWordAudio?.phrase ?: wakeWordName ?: config.wakeWord)
                 put("timestamp", isoNow())
                 put("speaker", "")
             },

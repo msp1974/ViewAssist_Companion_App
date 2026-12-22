@@ -98,7 +98,7 @@ class SatelliteCustomEventHandler(
             "alarmVolume" -> {
                 volumeManager.setVolume(AudioManager.STREAM_ALARM, event.newValue as Int)
             }
-            "wakeWord", "wakeWordSound", "wakeWordThreshold", "wakeWordEngine" -> {
+            "wakeWord", "wakeWord2", "wakeWordSound", "wakeWordSound2", "wakeWordThreshold", "wakeWordEngine" -> {
                 scope.launch {
                     satellite.restartWakeWordDetection()
                 }

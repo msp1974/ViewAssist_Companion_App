@@ -117,6 +117,12 @@
                     "preferred": "Tercih edilen"
                 }
             },
+            "assistant_2": {
+                "name": "Asistan 2",
+                "state": {
+                    "preferred": "Tercih edilen"
+                }
+            },
             "vad_sensitivity": {
                 "name": "Konuşma bitişi algılama",
                 "state": {
@@ -127,6 +133,9 @@
             },
             "wake_word": {
                 "name": "Uyandırma kelimesi"
+            },
+            "wake_word_2": {
+                "name": "Uyandırma kelimesi 2"
             },
             "sendspin_preferred_server": {
                 "name": "Sendspin Music Assistant Server"
@@ -139,6 +148,16 @@
             },
             "wake_word_sound": {
                 "name": "Uyandırma kelimesi sesi",
+                "state": {
+                    "none": "Yok",
+                    "havpe": "Home Assistant",
+                    "alexa": "Alexa",
+                    "bubble": "Baloncuk",
+                    "ding": "Zil"
+                }
+            },
+            "wake_word_sound_2": {
+                "name": "Uyandırma kelimesi sesi 2",
                 "state": {
                     "none": "Yok",
                     "havpe": "Home Assistant",

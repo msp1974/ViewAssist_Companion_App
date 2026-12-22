@@ -113,9 +113,10 @@ abstract class SatelliteWakeWorkHandler(
 
     suspend fun start() {
         try {
-            if (config.wakeWord != "none" && !hasRecordAudioPermission()) {
+            val wakeWords = config.activeWakeWords
+            if (wakeWords.isNotEmpty() && !hasRecordAudioPermission()) {
                 Timber.w("Not starting wake word engine - RECORD_AUDIO permission not granted")
-            } else if (config.wakeWord != "none") {
+            } else if (wakeWords.isNotEmpty()) {
                 state = WakeWordHandlerState.STARTING
                 engine = WakeWordEngine(context, deviceManager,
                     when (config.wakeWordEngine) {
@@ -125,7 +126,7 @@ abstract class SatelliteWakeWorkHandler(
                     },
                     microphone.frames
                 )
-                engine?.setActiveWakeWords(listOf(config.wakeWord))
+                engine?.setActiveWakeWords(wakeWords)
                 engine?.setActiveStopWords(listOf("stop"))
                 runWakeWordDetection()
             }
@@ -285,7 +286,7 @@ abstract class SatelliteWakeWorkHandler(
         lastWakeDetectionTimestamp = detection.timestamp
         firebase.logEvent(
             FirebaseManager.WAKE_WORD_DETECTED, mapOf(
-                "wake_word" to config.wakeWord,
+                "wake_word" to detection.wakeWordId,
                 "threshold" to config.wakeWordThreshold.toString(),
                 "prediction" to detection.score.toString()
             )

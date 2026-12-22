@@ -132,6 +132,12 @@
                     "preferred": "Föredragen"
                 }
             },
+            "assistant_2": {
+                "name": "Assistent 2",
+                "state": {
+                    "preferred": "Föredragen"
+                }
+            },
             "vad_sensitivity": {
                 "name": "Detektering av talslut",
                 "state": {
@@ -151,8 +157,14 @@
             "wake_word": {
                 "name": "Aktiveringsord"
             },
+            "wake_word_2": {
+                "name": "Aktiveringsord 2"
+            },
             "wake_word_sound": {
                 "name": "Ljud vid wake word"
+            },
+            "wake_word_sound_2": {
+                "name": "Ljud vid wake word 2"
             },
             "alarm_sound": {
                 "name": "Alarmljud"

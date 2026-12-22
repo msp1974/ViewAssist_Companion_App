@@ -201,8 +201,20 @@
             "wake_word": {
                 "name": "Wake word"
             },
+            "wake_word_2": {
+                "name": "Wake word 2"
+            },
+            "assistant_2": {
+                "name": "Assistant 2",
+                "state": {
+                    "preferred": "Preferred"
+                }
+            },
             "wake_word_sound": {
                 "name": "Wake word sound"
+            },
+            "wake_word_sound_2": {
+                "name": "Wake word sound 2"
             },
             "alarm_sound": {
                 "name": "Alarm sound"

@@ -155,7 +155,22 @@ class APPConfig @Inject constructor(val context: Context) {
         onValueChangedListener(property, oldValue, newValue)
     }
 
+    // Optional second wake word. It runs on the same engine as the first and, in Home Assistant,
+    // can start a different assistant (pipeline). "none" = not used.
+    var wakeWord2: String by Delegates.observable(NO_WAKE_WORD) { property, oldValue, newValue ->
+        onValueChangedListener(property, oldValue, newValue)
+    }
+
+    /** The wake words being listened for (first, then second), without "none" or duplicates. */
+    val activeWakeWords: List<String>
+        get() = listOf(wakeWord, wakeWord2).filter { it.isNotBlank() && it != NO_WAKE_WORD }.distinct()
+
     var wakeWordSound: String by Delegates.observable(DEFAULT_WAKE_WORD_SOUND) { property, oldValue, newValue ->
+        onValueChangedListener(property, oldValue, newValue)
+    }
+
+    // Sound for the second wake word.
+    var wakeWordSound2: String by Delegates.observable(DEFAULT_WAKE_WORD_SOUND) { property, oldValue, newValue ->
         onValueChangedListener(property, oldValue, newValue)
     }
 
@@ -597,7 +612,9 @@ class APPConfig @Inject constructor(val context: Context) {
         settings["advanced_gain"]?.jsonPrimitive?.booleanOrNull?.let { useAdvancedGain = it }
         settings["wake_word_engine"]?.jsonPrimitive?.contentOrNull?.let { wakeWordEngine = it }
         settings["wake_word"]?.jsonPrimitive?.contentOrNull?.let { wakeWord = it }
+        settings["wake_word_2"]?.jsonPrimitive?.contentOrNull?.let { wakeWord2 = it }
         settings["wake_word_sound"]?.jsonPrimitive?.contentOrNull?.let { wakeWordSound = it }
+        settings["wake_word_sound_2"]?.jsonPrimitive?.contentOrNull?.let { wakeWordSound2 = it }
         settings["alarm_sound"]?.jsonPrimitive?.contentOrNull?.let { alarmSound = it }
         settings["wake_word_threshold"]?.jsonPrimitive?.floatOrNull?.let { wakeWordThreshold = (it / 10).round(2) }
         settings["raw_proximity_threshold"]?.jsonPrimitive?.intOrNull?.let { rawProximitySensorThreshold = it }
@@ -722,6 +739,7 @@ class APPConfig @Inject constructor(val context: Context) {
         const val DEFAULT_HA_HTTP_PORT = 8123
         const val DEFAULT_RAW_PROXIMITY_THRESHOLD = 300
         const val DEFAULT_WAKE_WORD = "hey_jarvis"
+        const val NO_WAKE_WORD = "none"
         const val DEFAULT_WAKE_WORD_SOUND = "none"
         const val DEFAULT_ALARM_SOUND = "alarm_sound"
         const val DEFAULT_WAKE_WORD_THRESHOLD = 0.6f

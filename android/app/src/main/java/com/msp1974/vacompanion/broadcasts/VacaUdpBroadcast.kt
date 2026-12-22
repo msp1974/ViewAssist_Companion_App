@@ -264,8 +264,8 @@ class VacaUdpBroadcast(
      * if no other device listens for this wake word, if no master is known yet, or it doesn't
      * answer, so a dead master never silences a device.
      */
-    suspend fun arbitrateWakeWord(score: Float, levelDb: Float? = null, contest: Boolean = true): Boolean {
-        val wakeWordKey = key(config.wakeWord)
+    suspend fun arbitrateWakeWord(wakeWord: String, score: Float, levelDb: Float? = null, contest: Boolean = true): Boolean {
+        val wakeWordKey = key(wakeWord)
         if (!contest || !config.wakeWordArbitrationEnabled || wakeWordKey.isEmpty() || masterId == null) {
             sendDuck()
             return true
@@ -273,8 +273,8 @@ class VacaUdpBroadcast(
 
         // No other device listens for this wake word, so nobody else could have heard it and there
         // is nothing to decide: no round trip to the master and no window to wait out.
-        if (presence.competitors(config.wakeWord, config.uuid).isEmpty()) {
-            Timber.d("VacaUdpBroadcast: no other device listens for ${config.wakeWord}, answering without arbitration")
+        if (presence.competitors(wakeWord, config.uuid).isEmpty()) {
+            Timber.d("VacaUdpBroadcast: no other device listens for $wakeWord, answering without arbitration")
             sendDuck()
             return true
         }
@@ -283,7 +283,7 @@ class VacaUdpBroadcast(
         val id = "$me-${detectionCounter.incrementAndGet()}"
         val decision = CompletableDeferred<String>()
         awaiting[id] = decision
-        report(id, score, levelDb, responding = false)
+        report(id, wakeWord, score, levelDb, responding = false)
         val winner = withTimeoutOrNull(DECISION_TIMEOUT_MS.milliseconds) { decision.await() }
         awaiting.remove(id)
 
@@ -304,17 +304,17 @@ class VacaUdpBroadcast(
     }
 
     /** Sends this device's report of the wake word to the master, or hands it over if this is the master. */
-    private fun report(id: String, score: Float, levelDb: Float?, responding: Boolean) {
+    private fun report(id: String, wakeWord: String, score: Float, levelDb: Float?, responding: Boolean) {
         if (isMaster) {
             collectDetection(
-                key(config.wakeWord),
-                WakeWordArbiter.Contender(id, config.uuid, score, levelDb, config.wakeWord, responding)
+                key(wakeWord),
+                WakeWordArbiter.Contender(id, config.uuid, score, levelDb, wakeWord, responding)
             )
         } else {
             send(VacaBroadcastType.WAKE_DETECTION, buildJsonObject {
                 put(DATA_ID, JsonPrimitive(id))
                 put(DATA_SCORE, JsonPrimitive(score))
-                put(DATA_WAKE_WORD, JsonPrimitive(config.wakeWord))
+                put(DATA_WAKE_WORD, JsonPrimitive(wakeWord))
                 if (levelDb != null) put(DATA_LEVEL, JsonPrimitive(levelDb))
                 if (responding) put(DATA_RESPONDING, JsonPrimitive(true))
             })
@@ -328,11 +328,11 @@ class VacaUdpBroadcast(
      * an answer. Only devices that heard the wake word are told; a responding device that didn't hear
      * it isn't asked to stop.
      */
-    fun reportInterruption(score: Float, levelDb: Float?) {
-        if (!config.wakeWordArbitrationEnabled || key(config.wakeWord).isEmpty() || masterId == null) return
+    fun reportInterruption(wakeWord: String, score: Float, levelDb: Float?) {
+        if (!config.wakeWordArbitrationEnabled || key(wakeWord).isEmpty() || masterId == null) return
         // Nobody else listens for this wake word, so there is nobody to tell.
-        if (presence.competitors(config.wakeWord, config.uuid).isEmpty()) return
-        report("${config.uuid}-${detectionCounter.incrementAndGet()}", score, levelDb, responding = true)
+        if (presence.competitors(wakeWord, config.uuid).isEmpty()) return
+        report("${config.uuid}-${detectionCounter.incrementAndGet()}", wakeWord, score, levelDb, responding = true)
     }
 
     private fun completeAwaiting(winner: String, ids: List<String>) {
@@ -383,7 +383,7 @@ class VacaUdpBroadcast(
     /** True once every device that could have heard this wake word has reported. */
     private fun hasEveryoneReported(reports: List<WakeWordArbiter.Contender>): Boolean {
         val wakeWord = reports.firstNotNullOfOrNull { it.wakeWord }
-        val selfCompetes = PeerPresence.competes(config.wakeWord, wakeWord)
+        val selfCompetes = PeerPresence.competes(listeningFor(), wakeWord)
         val expected = presence.expectedReporters(wakeWord, config.uuid, selfCompetes)
         return reports.map { it.sender }.toSet().containsAll(expected)
     }
@@ -520,8 +520,12 @@ class VacaUdpBroadcast(
     private fun handlePacket(packet: DatagramPacket) {
         val message = parse(packet) ?: return
         if (message.senderId == config.uuid) return
-        // Any message shows the sender is around; presence and detections also say its wake word.
-        presence.seen(message.senderId, message.data[DATA_WAKE_WORD]?.jsonPrimitive?.contentOrNull)
+        // Any message shows the sender is around; only a presence message says which wake words it
+        // listens for (a detection names just the one it heard).
+        presence.seen(
+            message.senderId,
+            if (message.type == VacaBroadcastType.PRESENCE) message.data[DATA_WAKE_WORD]?.jsonPrimitive?.contentOrNull else null
+        )
         //if (message.type != VacaBroadcastType.MASTER_HEARTBEAT) Timber.d("VacaUdpBroadcast: received ${message.type} from ${message.senderId}")
         handlers[message.type]?.forEach {
             try {
@@ -571,9 +575,12 @@ class VacaUdpBroadcast(
     /** Tells the other devices this one is here, and which wake word it listens for. */
     private fun sendPresence() {
         send(VacaBroadcastType.PRESENCE, buildJsonObject {
-            put(DATA_WAKE_WORD, JsonPrimitive(config.wakeWord))
+            put(DATA_WAKE_WORD, JsonPrimitive(listeningFor()))
         })
     }
+
+    /** The wake words this device listens for as announced to the others: comma separated, or "none". */
+    private fun listeningFor(): String = config.activeWakeWords.joinToString(",").ifEmpty { "none" }
 
     private suspend fun presenceLoop() {
         while (scope.isActive) {
@@ -585,7 +592,7 @@ class VacaUdpBroadcast(
     override fun onEventTriggered(event: Event) {
         when (event.eventName) {
             // Others decide whether we compete with them by our wake word, so say when it changes.
-            "wakeWord" -> sendPresence()
+            "wakeWord", "wakeWord2" -> sendPresence()
             EVENT_PIPELINE_COMPLETED -> {
                 send(VacaBroadcastType.PIPELINE_COMPLETED)
             }

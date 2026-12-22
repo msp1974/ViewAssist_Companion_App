@@ -1,6 +1,7 @@
 """Select entities for Wyoming integration."""
 
 import logging
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any, Final
 
 from homeassistant.components.assist_pipeline import (
@@ -53,11 +54,14 @@ async def async_setup_entry(
 
     entities = [
         WyomingSatellitePipelineSelect(hass, device),
+        WyomingSatellitePipeline2Select(hass, device),
         WyomingSatelliteNoiseSuppressionLevelSelect(device),
         WyomingSatelliteVadSensitivitySelect(hass, device),
         WyomingSatelliteWakeWordEngineSelect(device),
         WyomingSatelliteWakeWordSelect(device),
+        WyomingSatelliteWakeWord2Select(device),
         WyomingSatelliteWakeWordSoundSelect(device),
+        WyomingSatelliteWakeWordSound2Select(device),
         WyomingSatelliteAlarmSoundSelect(device),
         WyomingSatelliteScreenTimeoutSelect(device),
         WyomingSatelliteScreenOrientationModeSelect(device),
@@ -90,6 +94,23 @@ class WyomingSatellitePipelineSelect(VASatelliteEntity, AssistPipelineSelect):
         """Select an option."""
         await super().async_select_option(option)
         self.device.set_pipeline_name(option)
+
+
+class WyomingSatellitePipeline2Select(VASatelliteEntity, AssistPipelineSelect):
+    """Assistant 2 (pipeline) selector, used when the second wake word is heard."""
+
+    def __init__(self, hass: HomeAssistant, device: VASatelliteDevice) -> None:
+        """Initialize the Assistant 2 selector."""
+        self.device = device
+
+        VASatelliteEntity.__init__(self, device)
+        AssistPipelineSelect.__init__(self, hass, DOMAIN, device.satellite_id)
+        # Same select, second slot. Set here, not through the index argument, so it doesn't
+        # depend on the Home Assistant version having one.
+        self.entity_description = replace(
+            self.entity_description, key="assistant_2", translation_key="assistant_2"
+        )
+        self._attr_unique_id = f"{device.satellite_id}-assistant_2"
 
 
 class WyomingSatelliteNoiseSuppressionLevelSelect(
@@ -293,6 +314,21 @@ class WyomingSatelliteWakeWordSelect(BaseFeedbackSelectEntity):
         return setting_value.lower().replace("_", " ").title()
 
 
+class WyomingSatelliteWakeWord2Select(WyomingSatelliteWakeWordSelect):
+    """Entity to represent the optional Wake word 2.
+
+    It runs on the same engine as the first wake word. Hearing it starts the second assistant.
+    """
+
+    entity_description = SelectEntityDescription(
+        key="wake_word_2",
+        translation_key="wake_word_2",
+        entity_category=EntityCategory.CONFIG,
+        icon="mdi:account-voice",
+    )
+    _attr_default_option = "None"
+
+
 class WyomingSatelliteWakeWordSoundSelect(BaseFeedbackSelectEntity):
     """Entity to represent wake word sound setting."""
 
@@ -346,6 +382,17 @@ class WyomingSatelliteScreenTimeoutSelect(BaseFeedbackSelectEntity):
     def _option_value_convert(self, option: str) -> str:
         """Convert the option value to the format expected by the device."""
         return int(option)
+
+
+class WyomingSatelliteWakeWordSound2Select(WyomingSatelliteWakeWordSoundSelect):
+    """Entity to represent the wake word sound for the second wake word."""
+
+    entity_description = SelectEntityDescription(
+        key="wake_word_sound_2",
+        translation_key="wake_word_sound_2",
+        entity_category=EntityCategory.CONFIG,
+        icon="mdi:bell-circle-outline",
+    )
 
 
 class WyomingSatelliteAlarmSoundSelect(BaseFeedbackSelectEntity):
