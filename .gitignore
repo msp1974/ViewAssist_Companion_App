@@ -77,3 +77,5 @@ venv.bak/
 
 .vscode
 custom_components/.DS_Store
+android/.claude/commands/*
+tools/*
