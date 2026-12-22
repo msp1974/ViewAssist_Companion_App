@@ -78,6 +78,19 @@ _TTS_SAMPLE_RATE: Final = 22050
 _ANNOUNCE_CHUNK_BYTES: Final = 2048  # 1024 samples
 _HA_START_TIMEOUT_SECONDS: Final = 30  # fallback if HA never reports started
 _TTS_TIMEOUT_EXTRA: Final = 1.0  # matches HA wyoming fallback idle timer
+
+# TimerListEventType value -> intent.TimerEventType name. The values are strings so this works
+# on Home Assistant versions that have no timer list. REMOVED is handled separately.
+# (The timer list exists from HA 2026.12; the intent timer handler is DEPRECATED-HA, see
+# _handle_timer.)
+_TIMER_LIST_TO_INTENT: Final = {
+    "created": "STARTED",
+    "paused": "UPDATED",
+    "unpaused": "UPDATED",
+    "time_changed": "UPDATED",
+    "cancelled": "CANCELLED",
+    "finished": "FINISHED",
+}
 _WAKE_WORD_AUDIO_EVENT: Final = "wake-word-audio"
 _MAX_WAKE_AUDIO_SAMPLES: Final = 2 * SAMPLE_RATE
 _WAKE_AUDIO_BOUNDARY: ContextVar[tuple[VAAsyncTcpClient, int] | None] = ContextVar(
@@ -938,11 +951,36 @@ class ViewAssistSatelliteEntity(WyomingAssistSatellite, VASatelliteEntity):
             )
 
     @callback
-    def _handle_timer(
-        self, event_type: intent.TimerEventType, timer: intent.TimerInfo
-    ) -> None:
-        """Forward timer events to view assist."""
-        super()._handle_timer(event_type, timer)
+    def _handle_timer(self, *args: Any) -> None:
+        """Forward timer events to view assist.
+
+        Home Assistant calls this in one of two forms:
+        * ``(event_type, timer)`` - the intent timer handler. DEPRECATED-HA: HA 2026.12 and
+          earlier; replaced by the timer list in HA 2027.1.
+        * ``(timer_event,)`` - a ``TimerListEvent`` from the timer list, HA 2027.1 and later.
+
+        Custom listeners always get ``(device_id, event_type, timer)`` with an
+        ``intent.TimerEventType``; on the new design ``timer`` is the timer list item.
+        """
+        super()._handle_timer(*args)
+
+        if len(args) == 1:
+            timer_event = args[0]
+            timer = timer_event.item
+            name = _TIMER_LIST_TO_INTENT.get(str(timer_event.event_type))
+            if name is None and str(timer_event.event_type) == "removed":
+                # A timer removed while still running is a cancellation
+                if str(getattr(timer, "status", "")) in ("active", "paused"):
+                    name = "CANCELLED"
+            if name is None:
+                return
+            event_type = intent.TimerEventType[name]
+        else:
+            # DEPRECATED-HA (2026.12 and earlier): the intent timer handler, replaced by the
+            # timer list in HA 2027.1. Remove this branch, and the two-argument form in the
+            # docstring, once the hacs.json minimum is 2027.1 or later.
+            event_type, timer = args
+
         # Send timer event to custom listeners
         async_dispatcher_send(
             self.hass,
