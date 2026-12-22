@@ -84,8 +84,10 @@ class WyomingInfoBuilder(private val deviceManager: DeviceManager) {
                     put("rate", 16000)
                     put("width", 2)
                 }
-                putJsonArray("active_wake_words") { add(JsonPrimitive(deviceManager.config.wakeWord)) }
-                put("max_active_wake_words", 1)
+                putJsonArray("active_wake_words") {
+                    deviceManager.config.activeWakeWords.forEach { add(JsonPrimitive(it)) }
+                }
+                put("max_active_wake_words", 2)
             }
         }
     }

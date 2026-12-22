@@ -92,3 +92,19 @@ Wake sounds, alarms, and custom wake word models can be supplied by the HA-side 
 - Long-lived per-connection/per-interaction objects (`Satellite`, `SatelliteAudioPipeline`, the anonymous `WyomingTCPServer`/wake-word-handler subclasses) are written as **abstract classes with callback methods** (`onEvent`, `onStateChange`, `onFinish`, etc.) instantiated as anonymous objects at their call site, rather than passed-in interface/lambda parameters. Match this pattern when extending these areas rather than introducing a parallel callback-interface style.
 - Cross-cutting state changes propagate via `Event`/`EventListener`/`EventNotifier` (`utils/Events.kt`) through `config.eventBroadcaster`, or via `BroadcastSender` string-constant broadcast actions for coarser app-level signals (satellite started/stopped, version mismatch, close app, etc.). Prefer these existing channels over new direct cross-references between `MainActivity`, `Satellite`, and the UI layer.
 - `Timber` is the logging facade everywhere (planted in `VACAApplication`); there's also a thin `utils/Logger` wrapper used in some older code — prefer `Timber` directly for new code, matching most of the codebase.
+
+## Home Assistant integration (`../custom_components/vaca`)
+
+The integration lives in the parent repo (`custom_components/vaca`, subclassing HA core's Wyoming satellite). It must work with three HA versions at once:
+
+1. **The minimum supported version** in `../hacs.json` (`"homeassistant"`, currently 2026.9.0).
+2. **HA `master`** - the branch of the current stable release.
+3. **HA `dev`** - the next release.
+
+Rules:
+
+- Before writing integration code, read the minimum version from `../hacs.json`, then check every HA API, import and base-class behaviour you rely on against all three sources, e.g. `https://raw.githubusercontent.com/home-assistant/core/<ref>/homeassistant/components/...` with `<ref>` the release tag from `hacs.json`, `master` and `dev`. Never check against `dev` alone: `async_get_selected_pipeline_id` is exported by `assist_pipeline` on `dev` and importing it broke the integration on an older core.
+- **Deprecated or removed API:** keep a variant for each HA version that needs one. Pick it by feature detection (`try`/`except ImportError`, `getattr`, `inspect.signature`) rather than by comparing version numbers, so the right path is chosen on every version. Keep one clearly named helper per difference so the variants sit side by side and the old one is easy to delete.
+- **New design (a replaced API, a new base-class hook, a new entity pattern):** support the new design and the old one. Prefer the new one where it exists, fall back to the old, and never make the integration require the new one unless `hacs.json` is raised (don't raise it just to use a newer API; tell the user instead).
+- **Deprecation marker:** wherever you keep an old variant because the version on `master` (or older) still needs it, mark it deprecated using HA's own deprecation helpers (`homeassistant.helpers.deprecation`, e.g. `deprecated_function(...)`, or `homeassistant.helpers.frame.report_usage(...)` with `breaks_in_ha_version` set). It must log a warning saying the user should update Home Assistant because this may stop working in the near future. The helpers themselves differ between versions, so import them defensively and fall back to a plain `_LOGGER.warning` (once per run) with the same message. Say in the code comment which HA version made the old path obsolete, so it can be removed when `hacs.json` moves past it.
+- Say in your summary which variants you added, which HA versions each one covers, and anything you could not verify against one of the three sources.

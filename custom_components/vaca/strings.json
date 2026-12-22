@@ -88,6 +88,12 @@
           "preferred": "[%key:component::assist_pipeline::entity::select::pipeline::state::preferred%]"
         }
       },
+      "assistant_2": {
+        "name": "Assistant 2",
+        "state": {
+          "preferred": "[%key:component::assist_pipeline::entity::select::pipeline::state::preferred%]"
+        }
+      },
       "noise_suppression_level": {
         "name": "Noise suppression level",
         "state": {

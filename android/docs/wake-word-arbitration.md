@@ -257,3 +257,7 @@ Useful log lines (`adb logcat -s VacaUdpBroadcast Satellite SatelliteWakeWorkHan
 Pure logic with unit tests: `WakeWordArbiterTest`, `PeerPresenceTest`, `DetectionRearmGateTest`,
 `DetectionBufferTest`, `WakeLevelCalibrationTest`, `MicLevelMonitorTest`. The message flow between
 devices and the `Satellite` wiring need real devices to test.
+
+## Two wake words
+
+A device can listen for a second wake word (setting `wake_word_2`, "none" = off) on the same engine as the first. Arbitration is per wake word, so each detection is arbitrated under the word that was heard (`Satellite.handleWakeWordDetection` passes `detection.wakeWordId`). Presence announces every wake word the device listens for, comma separated, in `wake_word`; a peer competes for a word if it is in that list. Presence messages are the only ones that update that list, because a detection message names just the one word heard.

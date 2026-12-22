@@ -137,4 +137,18 @@ class PeerPresenceTest {
         assertFalse(PeerPresence.competes("jarvis", "computer"))
         assertFalse(PeerPresence.competes("computer", "jarvis"))
     }
+
+    @Test
+    fun aDeviceListeningForTwoWakeWordsCompetesForEither() {
+        presence.seen("b", "jarvis,computer")
+        assertEquals(setOf("b"), competitors(wakeWord = "jarvis"))
+        assertEquals(setOf("b"), competitors(wakeWord = "computer"))
+        assertTrue(competitors(wakeWord = "nabu").isEmpty())
+    }
+
+    @Test
+    fun noneInAListIsIgnored() {
+        assertFalse(PeerPresence.competes("none", "jarvis"))
+        assertTrue(PeerPresence.competes("none,jarvis", "jarvis"))
+    }
 }

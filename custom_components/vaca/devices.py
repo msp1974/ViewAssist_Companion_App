@@ -15,6 +15,11 @@ from homeassistant.helpers import entity_registry as er
 from .const import DOMAIN
 
 
+def _normalise_wake_word(value: str | None) -> str:
+    """Normalise a wake word id or phrase for comparison."""
+    return (value or "").strip().casefold().replace("_", " ")
+
+
 @dataclass
 class VASatelliteDevice(SatelliteDevice):
     """VACA Class to store device."""
@@ -37,6 +42,32 @@ class VASatelliteDevice(SatelliteDevice):
         return ent_reg.async_get_entity_id(
             "select", DOMAIN, f"{self.satellite_id}-pipeline"
         )
+
+    def get_assistant_2_entity_id(self, hass: HomeAssistant) -> str | None:
+        """Return entity id for the second assistant (pipeline) select."""
+        ent_reg = er.async_get(hass)
+        return ent_reg.async_get_entity_id(
+            "select", DOMAIN, f"{self.satellite_id}-assistant_2"
+        )
+
+    def get_wake_word_phrases(self, wake_word_id: str) -> set[str]:
+        """Return the normalised names a wake word may be reported by.
+
+        The device names a detection by its phrase (negotiated wake audio) or by its id, so a
+        wake word is matched on either.
+        """
+        names = {_normalise_wake_word(wake_word_id)}
+        if self.info and self.info.wake:
+            for program in self.info.wake:
+                for model in program.models:
+                    if _normalise_wake_word(model.name) == _normalise_wake_word(
+                        wake_word_id
+                    ):
+                        names.add(_normalise_wake_word(model.name))
+                        if model.phrase:
+                            names.add(_normalise_wake_word(model.phrase))
+        names.discard("")
+        return names
 
     def get_noise_suppression_level_entity_id(self, hass: HomeAssistant) -> str | None:
         """Return entity id for noise suppression select."""

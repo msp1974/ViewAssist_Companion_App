@@ -291,17 +291,18 @@ class VAViewModel @Inject constructor(
                         diagnosticInfo = currentState.diagnosticInfo.copy(
                             audioLevel = AudioDSP.AUDIO_LEVEL_FLOOR_DBFS,
                             detectionLevel = 0f,
-                            mode = if (isMuted || config.wakeWord == "none") AudioRouteOption.NONE else AudioRouteOption.DETECT
+                            mode = if (isMuted || config.activeWakeWords.isEmpty()) AudioRouteOption.NONE else AudioRouteOption.DETECT
                         )
                     )
                 }
             }
-            "wakeWord" -> {
+            "wakeWord", "wakeWord2" -> {
                 _vacaState.update { currentState ->
-                    val wakeWord = event.newValue as String
                     currentState.copy(
                         diagnosticInfo = currentState.diagnosticInfo.copy(
-                            wakeWord = wakeWord.replace("_", " ").capitalizeWords(),
+                            wakeWord = config.activeWakeWords
+                                .joinToString(" / ") { it.replace("_", " ").capitalizeWords() }
+                                .ifEmpty { "none" },
                         )
                     )
                 }

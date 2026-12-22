@@ -157,6 +157,7 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
 
     private var soundEffectFinishTime: Long = 0
     private var currentWakeWordSoundUri: android.net.Uri? = null
+    private var currentWakeWordSound2Uri: android.net.Uri? = null
 
     private var _satelliteState = MutableStateFlow(SatelliteState.STOPPED)
     val satelliteState: StateFlow<SatelliteState> = _satelliteState.asStateFlow()
@@ -573,7 +574,7 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
         val level = MicLevelMonitor.calibrated(
             microphone.level.peakDbfs(MicLevelMonitor.WAKE_WORD_WINDOW_MS), config.wakeLevelOffsetDb
         )
-        VacaUdpBroadcast.instance?.reportInterruption(detection.score, level)
+        VacaUdpBroadcast.instance?.reportInterruption(detection.wakeWordId, detection.score, level)
         stopAudioPipeline()
         if (mediaManager.alarmPlayer.isSounding()) {
             handleAlarmAction(false)
@@ -603,7 +604,7 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
         val phrase = detection.wakeWord.trim()
         suspend fun startLegacyCapture() {
             legacy = DetectionBuffer(microphone.audio, scope)
-            playWakeWordDetectionSound()
+            playWakeWordDetectionSound(detection.wakeWordId)
         }
         try {
             // Measured before the sound plays, so the device's own chime can't count towards it.
@@ -620,6 +621,7 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
             if (wake == null) startLegacyCapture()
 
             val won = VacaUdpBroadcast.instance?.arbitrateWakeWord(
+                detection.wakeWordId,
                 detection.score,
                 level,
                 contest = detection.wakeWordId != "manual_wake",
@@ -652,6 +654,7 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
                 PipelineStartMode.WAKE_WORD_DETECTED, detection.timestamp,
                 input = wakeRun?.frames ?: legacyRun?.frames ?: microphone.audio,
                 wakeWordAudio = wakeRun?.let { WakeWordAudio(phrase, it.boundarySamples) },
+                wakeWordName = detection.wakeWordId.takeIf { it != "manual_wake" },
                 sendTo = if (wakeRun != null) initiatingClientId else null,
                 connectionOffer = if (wakeRun != null) connectionOffer else null,
                 releaseInput = {
@@ -672,10 +675,23 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
         config.eventBroadcaster.notifyEvent(Event(VacaUdpBroadcast.EVENT_PIPELINE_COMPLETED, "", ""))
     }
 
-    suspend fun playWakeWordDetectionSound() {
-        if (config.wakeWordSound != "none") {
+    /** The sound for [wakeWordId]: the second wake word has its own, otherwise the first one's. */
+    private fun wakeSoundFor(wakeWordId: String?): String =
+        if (wakeWordId != null && wakeWordId != config.wakeWord && wakeWordId == config.wakeWord2) {
+            config.wakeWordSound2
+        } else {
+            config.wakeWordSound
+        }
+
+    suspend fun playWakeWordDetectionSound(wakeWordId: String? = null) {
+        val soundId = wakeSoundFor(wakeWordId)
+        if (soundId != "none") {
             try {
-                val soundUri = currentWakeWordSoundUri ?: resolveWakeSoundUri(config.wakeWordSound)
+                val soundUri = if (soundId == config.wakeWordSound) {
+                    currentWakeWordSoundUri ?: resolveWakeSoundUri(soundId)
+                } else {
+                    currentWakeWordSound2Uri ?: resolveWakeSoundUri(soundId)
+                }
 
                 if (soundUri != null) {
                     if (config.suppressWakeSound) {
@@ -788,6 +804,7 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
         eventId: Long = System.currentTimeMillis(),
         input: Flow<ShortArray> = microphone.audio,
         wakeWordAudio: WakeWordAudio? = null,
+        wakeWordName: String? = null,
         sendTo: String? = null,
         connectionOffer: WakeWordAudioOffer? = null,
         releaseInput: () -> Unit = {},
@@ -797,7 +814,7 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
             audioPipeline = null
         }
         val pipeline = object : SatelliteAudioPipeline(
-            context, scope, config, eventId, input, startStage, wakeWordAudio,
+            context, scope, config, eventId, input, startStage, wakeWordAudio, wakeWordName,
             isConnectionBound = connectionOffer != null, releaseMicrophone = releaseInput,
         ) {
             override fun sendMessage(packet: WyomingPacket): Boolean {
@@ -1154,6 +1171,16 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
                     currentWakeWordSoundUri = null
                 }
             }
+
+            // The second wake word's sound, kept loaded the same way.
+            val newUri2 = if (config.wakeWordSound2 != "none") resolveWakeSoundUri(config.wakeWordSound2) else null
+            if (newUri2 != currentWakeWordSound2Uri) {
+                currentWakeWordSound2Uri?.let { oldUri ->
+                    if (oldUri != currentWakeWordSoundUri) mediaManager.soundPlayer.unload(oldUri)
+                }
+                newUri2?.let { mediaManager.soundPlayer.preload(it) }
+                currentWakeWordSound2Uri = newUri2
+            }
         }
     }
 
@@ -1224,7 +1251,8 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
     fun sendDiagnostics(audioLevel: Float, detectionLevel: Float) {
         lastAudioLevel = audioLevel
         lastDetectionLevel = detectionLevel
-        val wakeWordName = if (config.wakeWord == "") "None" else config.wakeWord.replace("_", " ").capitalizeWords()
+        val wakeWordName = config.activeWakeWords.joinToString(" / ") { it.replace("_", " ").capitalizeWords() }
+            .ifEmpty { "None" }
         if (config.diagnosticsEnabled) {
             val data = DiagnosticInfo(
                 show = config.diagnosticsEnabled,

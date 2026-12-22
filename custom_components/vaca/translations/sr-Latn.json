@@ -94,7 +94,7 @@
                 "name": "Nivo zumiranja"
             },
             "raw_proximity_threshold": {
-              "name": "Prag blizine"
+                "name": "Prag blizine"
             },
             "bump_sensitivity": {
                 "name": "Osetljivost na udarce"
@@ -117,6 +117,12 @@
                     "preferred": "Preferirano"
                 }
             },
+            "assistant_2": {
+                "name": "Asistent 2",
+                "state": {
+                    "preferred": "Preferirano"
+                }
+            },
             "vad_sensitivity": {
                 "name": "Detekcija govora završena",
                 "state": {
@@ -127,6 +133,9 @@
             },
             "wake_word": {
                 "name": "Reč za buđenje"
+            },
+            "wake_word_2": {
+                "name": "Reč za buđenje 2"
             },
             "sendspin_preferred_server": {
                 "name": "Sendspin Music Assistant Server"
@@ -139,6 +148,16 @@
             },
             "wake_word_sound": {
                 "name": "Zvuk reči za buđenje",
+                "state": {
+                    "none": "Nijedan",
+                    "havpe": "Kućni asistent",
+                    "alexa": " Aleksa ",
+                    "bubble": "Balon",
+                    "ding": "Ding"
+                }
+            },
+            "wake_word_sound_2": {
+                "name": "Zvuk reči za buđenje 2",
                 "state": {
                     "none": "Nijedan",
                     "havpe": "Kućni asistent",

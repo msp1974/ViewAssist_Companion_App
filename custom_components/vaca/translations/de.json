@@ -123,6 +123,12 @@
                     "preferred": "Bevorzugt"
                 }
             },
+            "assistant_2": {
+                "name": "Assistent 2",
+                "state": {
+                    "preferred": "Bevorzugt"
+                }
+            },
             "vad_sensitivity": {
                 "name": "Sprechende-Erkennung",
                 "state": {
@@ -133,6 +139,9 @@
             },
             "wake_word": {
                 "name": "Weckwort"
+            },
+            "wake_word_2": {
+                "name": "Weckwort 2"
             },
             "sendspin_preferred_server": {
                 "name": "Sendspin Music Assistant Server"
@@ -145,6 +154,16 @@
             },
             "wake_word_sound": {
                 "name": "Weckwort-Ton",
+                "state": {
+                    "none": "Kein",
+                    "havpe": "Home Assistant",
+                    "alexa": "Alexa",
+                    "bubble": "Blase",
+                    "ding": "Ding"
+                }
+            },
+            "wake_word_sound_2": {
+                "name": "Weckwort-Ton 2",
                 "state": {
                     "none": "Kein",
                     "havpe": "Home Assistant",
