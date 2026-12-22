@@ -527,6 +527,7 @@ class ViewAssistSatelliteEntity(WyomingAssistSatellite, VASatelliteEntity):
             self.service.host,
             self.service.port,
         )
+
         def receive_event(event: Event | None) -> tuple[bool, Event | None]:
             if self._client is client:
                 return self.on_receive_event_callback(event)
@@ -548,7 +549,10 @@ class ViewAssistSatelliteEntity(WyomingAssistSatellite, VASatelliteEntity):
             await self._client.write_event(
                 CustomEvent(
                     INSTANCE_INFO_EVENT_TYPE,
-                    {"instance_uuid": instance_uuid},
+                    {
+                        "uuid": instance_uuid,
+                        "name": self.hass.config.location_name,
+                    },
                 ).event()
             )
             _LOGGER.debug("Sent instance UUID to satellite: %s", instance_uuid)

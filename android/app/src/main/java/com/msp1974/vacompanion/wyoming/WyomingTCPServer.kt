@@ -320,10 +320,13 @@ abstract class WyomingTCPServer(private val context: Context, val deviceManager:
                 WyomingEvent.CUSTOM_EVENT -> {
                     val eventType = packet.getProp(EVENT_TYPE)
                     if (eventType == WyomingCustomEventType.INSTANCE_INFO) {
-                        val uuid = packet.getProp("instance_uuid")
+                        // "instance_uuid" is the older key name
+                        val uuid = packet.getProp("uuid").ifEmpty { packet.getProp("instance_uuid") }
+                        val name = packet.getProp("name")
                         if (uuid.isNotEmpty()) {
                             clients[clientId]?.handler?.instanceUUID = uuid
-                            Timber.i("Received instance UUID from %s: %s", clientId, uuid)
+                            clients[clientId]?.handler?.instanceName = name
+                            Timber.i("Received instance info from %s: uuid=%s, name=%s", clientId, uuid, name)
                         }
                     } else {
                         forwardToSatellite(clientId, packet)
@@ -343,7 +346,7 @@ abstract class WyomingTCPServer(private val context: Context, val deviceManager:
         var processed = false
         while (retryCount > 0) {
             if (satellite != null && satellite?.state != SatelliteState.STOPPED) {
-                satellite?.processMessage(packet)
+                satellite?.processMessage(clientId, packet)
                 processed = true
                 break
             } else {
@@ -418,6 +421,7 @@ abstract class WyomingTCPServer(private val context: Context, val deviceManager:
 
         val serverIP = clients[clientId]?.handler?.clientIP ?: ""
         val serverInstanceUUID = clients[clientId]?.handler?.instanceUUID ?: ""
+        val serverInstanceName = clients[clientId]?.handler?.instanceName ?: ""
 
         if (serverInstanceUUID.isNotEmpty()) {
             if (config.pairedInstanceId.isNotEmpty()) {
@@ -426,9 +430,16 @@ abstract class WyomingTCPServer(private val context: Context, val deviceManager:
                     return
                 }
                 Timber.d("Authenticated by instance UUID: %s", serverInstanceUUID)
+                // The uuid identifies the instance; the name can change, so keep it current.
+                if (serverInstanceName.isNotEmpty() && serverInstanceName != config.pairedInstanceName) {
+                    config.pairedInstanceName = serverInstanceName
+                    config.eventBroadcaster.notifyEvent(Event("pairedDeviceID", "", serverInstanceUUID))
+                }
             } else {
                 config.pairedInstanceId = serverInstanceUUID
-                Timber.i("Adopted instance UUID for pairing: %s", serverInstanceUUID)
+                config.pairedInstanceName = serverInstanceName
+                Timber.i("Adopted instance for pairing: uuid=%s, name=%s", serverInstanceUUID, serverInstanceName)
+                config.eventBroadcaster.notifyEvent(Event("pairedDeviceID", "", serverInstanceUUID))
             }
         } else if (config.pairedInstanceId.isNotEmpty()) {
             Timber.e("Server previously paired on UUID but now not sending UUID. Rejecting.")

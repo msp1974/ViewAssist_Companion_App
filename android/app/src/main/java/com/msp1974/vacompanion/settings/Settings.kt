@@ -480,6 +480,12 @@ class APPConfig @Inject constructor(val context: Context) {
         get() = this.sharedPrefs.getString("paired_instance_id", "") ?: ""
         set(value) = this.sharedPrefs.edit { putString("paired_instance_id", value) }
 
+    // Name of the paired HA instance, stored with pairedInstanceId (the uuid). Display only:
+    // pairing is decided on the uuid, so a renamed instance still matches.
+    var pairedInstanceName: String
+        get() = this.sharedPrefs.getString("paired_instance_name", "") ?: ""
+        set(value) = this.sharedPrefs.edit { putString("paired_instance_name", value) }
+
     var alwaysIgnoreSSLErrors: Boolean
         get() = this.sharedPrefs.getBoolean("always_ignore_ssl_errors", false)
         set(value) = this.sharedPrefs.edit { putBoolean("always_ignore_ssl_errors", value) }
