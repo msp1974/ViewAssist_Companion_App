@@ -22,7 +22,10 @@ internal class MelSpectrogram(
     init {
         val model = assetManager.loadMappedAsset(MEL_SPECTROGRAM_MODEL)
         try {
-            interpreter = Interpreter(model)
+            val options = Interpreter.Options().apply {
+                setUseXNNPACK(false)
+            }
+            interpreter = Interpreter(model, options)
         } catch (e: Exception) {
             throw RuntimeException("Failed to initialize TFLite interpreter for MelSpectrogram: ${e.message}", e)
         }
