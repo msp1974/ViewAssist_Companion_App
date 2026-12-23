@@ -13,7 +13,7 @@ from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.typing import ConfigType
 
 from .apk_updater import async_setup_apk_updates
-from .const import ATTR_SPEAKER, DOMAIN
+from .const import ATTR_SPEAKER, CONF_PAIRING_TOKEN, DOMAIN
 from .coordinator import WyomingInfoCoordinator
 from .data import VAWyomingService
 from .devices import VASatelliteDevice
@@ -66,6 +66,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     if service is None:
         raise ConfigEntryNotReady("Unable to connect")
+
+    # Remember the device's pairing token so discovery can follow it to a new IP address
+    # (config_flow). Done before the update listener is added, so it doesn't trigger a reload.
+    token = ((service.capabilities.data if service.capabilities else None) or {}).get(CONF_PAIRING_TOKEN)
+    if token and entry.data.get(CONF_PAIRING_TOKEN) != token:
+        hass.config_entries.async_update_entry(
+            entry, data={**entry.data, CONF_PAIRING_TOKEN: token}
+        )
 
     coordinator = WyomingInfoCoordinator(
         hass, entry, entry.data["host"], entry.data["port"]
