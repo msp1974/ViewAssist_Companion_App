@@ -45,6 +45,7 @@ async def async_setup_entry(
             WyomingSatelliteAlarmVolumeNumber(device),
             WyomingSatelliteDuckingVolumeNumber(device),
             WyomingSatelliteScreenBrightnessNumber(device),
+            WyomingSatelliteBrightnessNightModeNumber(device),
             WyomingSatelliteWakeWordThresholdNumber(device),
             WyomingSatelliteZoomLevelNumber(device),
             WyomingSatelliteTextSizeNumber(device),
@@ -294,6 +295,27 @@ class WyomingSatelliteScreenBrightnessNumber(BaseFeedbackNumber):
         self._attr_native_value = screen_brightness
         self.async_write_ha_state()
         self._device.set_custom_setting(self.entity_description.key, screen_brightness)
+
+
+class WyomingSatelliteBrightnessNightModeNumber(WyomingSatelliteScreenBrightnessNumber):
+    """Screen brightness used while night mode is on (overrides automatic brightness)."""
+
+    entity_description = NumberEntityDescription(
+        key="brightness_night_mode",
+        translation_key="brightness_night_mode",
+        icon="mdi:brightness-3",
+        entity_category=EntityCategory.CONFIG,
+    )
+    _attr_native_min_value = 0
+    _attr_native_max_value = 25
+    _attr_native_value = 5
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Set new value, limited to the night mode range."""
+        brightness = int(max(self._attr_native_min_value, min(self._attr_native_max_value, value)))
+        self._attr_native_value = brightness
+        self.async_write_ha_state()
+        self._device.set_custom_setting(self.entity_description.key, brightness)
 
 
 class WyomingSatelliteWakeWordThresholdNumber(BaseFeedbackNumber):

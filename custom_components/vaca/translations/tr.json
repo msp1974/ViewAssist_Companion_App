@@ -98,6 +98,9 @@
             },
             "raw_proximity_threshold": {
                 "name": "Yakınlık eşiği"
+            },
+            "brightness_night_mode": {
+                "name": "Gece modu parlaklığı"
             }
         },
         "select": {
@@ -263,6 +266,9 @@
             },
             "sendspin_enabled": {
                 "name": "Sendspin Enabled"
+            },
+            "night_mode": {
+                "name": "Gece modu"
             }
         }
     }

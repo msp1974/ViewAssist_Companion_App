@@ -98,6 +98,9 @@
             },
             "bump_sensitivity": {
                 "name": "Osetljivost na udarce"
+            },
+            "brightness_night_mode": {
+                "name": "Osvetljenost noćnog režima"
             }
         },
         "select": {
@@ -270,6 +273,9 @@
             },
             "sendspin_enabled": {
                 "name": "Sendspin Enabled"
+            },
+            "night_mode": {
+                "name": "Noćni režim"
             }
         }
     }

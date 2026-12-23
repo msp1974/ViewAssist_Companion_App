@@ -104,6 +104,9 @@
             },
             "bump_sensitivity": {
                 "name": "Empfindlichkeit bei Berührung"
+            },
+            "brightness_night_mode": {
+                "name": "Helligkeit im Nachtmodus"
             }
         },
         "select": {
@@ -269,6 +272,9 @@
             },
             "sendspin_enabled": {
                 "name": "Sendspin Enabled"
+            },
+            "night_mode": {
+                "name": "Nachtmodus"
             }
         }
     }

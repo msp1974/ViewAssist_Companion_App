@@ -41,6 +41,7 @@ async def async_setup_entry(
         WyomingSatelliteScreenAutoBrightnessSwitch(device),
         WyomingSatelliteScreenAlwaysOnSwitch(device),
         WyomingSatelliteDarkModeSwitch(device),
+        WyomingSatelliteNightModeSwitch(device),
         WyomingSatelliteShowStatusBarSwitch(device),
         WyomingSatelliteDiagnosticsSwitch(device),
         WyomingSatelliteContinueConversationSwitch(device),
@@ -212,6 +213,17 @@ class WyomingSatelliteDarkModeSwitch(BaseFeedbackSwitch):
         entity_category=EntityCategory.CONFIG,
     )
     default_on = True
+
+
+class WyomingSatelliteNightModeSwitch(BaseFeedbackSwitch):
+    """Entity to turn night mode on: the screen uses the night mode brightness."""
+
+    entity_description = SwitchEntityDescription(
+        key="night_mode",
+        translation_key="night_mode",
+        icon="mdi:weather-night",
+    )
+    default_on = False
 
 
 class WyomingSatelliteShowStatusBarSwitch(BaseFeedbackSwitch):

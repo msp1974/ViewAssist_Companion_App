@@ -116,6 +116,9 @@
     "switch": {
       "mute": {
         "name": "Mute"
+      },
+      "night_mode": {
+        "name": "Night mode"
       }
     },
     "number": {
@@ -130,6 +133,9 @@
       },
       "raw_proximity_threshold": {
         "name": "Raw proximity threshold"
+      },
+      "brightness_night_mode": {
+        "name": "Night mode brightness"
       }
     }
   }
