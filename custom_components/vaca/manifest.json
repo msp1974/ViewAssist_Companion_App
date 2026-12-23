@@ -6,6 +6,10 @@
     "stream",
     "voice_support"
   ],
+  "categories": [
+    "ai_voice.voice_assistants",
+    "media_entertainment.speakers_audio"
+  ],
   "codeowners": [
     "@msp1974"
   ],
