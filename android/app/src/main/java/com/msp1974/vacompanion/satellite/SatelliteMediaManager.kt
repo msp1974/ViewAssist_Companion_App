@@ -9,7 +9,9 @@ import com.msp1974.vacompanion.players.MusicPlayerService
 import com.msp1974.vacompanion.players.VoicePlayerService
 import com.msp1974.vacompanion.settings.APPConfig
 import com.msp1974.vacompanion.utils.Event
+import kotlinx.coroutines.delay
 import timber.log.Timber
+import kotlin.time.Duration.Companion.milliseconds
 
 @SuppressLint("UnsafeOptInUsageError")
 class SatelliteMediaManager(val context: Context, val config: APPConfig) {
@@ -106,11 +108,9 @@ class SatelliteMediaManager(val context: Context, val config: APPConfig) {
             config.eventBroadcaster.notifyEvent(Event("voicePlaybackEnded", "", ""))
         }
 
-        fun flush() {
-            if (isRunning()) {
-                VoicePlayerService.sInstance?.stop(false)
-                notifyPlaybackEnded()
-            }
+        /** Waits for the buffered audio to play out. The player still has to be stopped after. */
+        suspend fun drain() {
+            delay((VoicePlayerService.sInstance?.finishPlayback() ?: 0L).milliseconds)
         }
 
         fun forceStop(releaseAudioFocus: Boolean = true) {
