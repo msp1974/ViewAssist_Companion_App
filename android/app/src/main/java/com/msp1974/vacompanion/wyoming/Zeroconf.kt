@@ -78,6 +78,8 @@ class Zeroconf(
             setAttribute("platform", "ANDROID")
             setAttribute("board", identity.model)
             setAttribute("network", "wifi")
+            // Lets HA recognise this device if its IP address changes (see docs/mdns-pairing.md).
+            setAttribute("pairing_token", identity.pairingToken)
         }
         val attemptListener = newListener()
         listener = attemptListener

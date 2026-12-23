@@ -493,6 +493,19 @@ class APPConfig @Inject constructor(val context: Context) {
         get() = this.sharedPrefs.getString("uuid", "") ?: ""
         set(value) = this.sharedPrefs.edit { putString("uuid", value) }
 
+    /**
+     * Identifies this device to Home Assistant across IP address changes: advertised in the mDNS
+     * record and reported in the capabilities, so HA can find the device again at its new address.
+     * Random, created on first use and kept. An identifier, not a secret (the mDNS record is public).
+     */
+    val pairingToken: String
+        get() = sharedPrefs.getString("pairing_token", "").orEmpty().ifEmpty {
+            val bytes = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
+            bytes.joinToString("") { "%02x".format(it) }.also { token ->
+                sharedPrefs.edit { putString("pairing_token", token) }
+            }
+        }
+
     var refreshToken: String
         get() = this.sharedPrefs.getString("refresh_token", "") ?: ""
         set(value) = this.sharedPrefs.edit { putString("refresh_token", value) }

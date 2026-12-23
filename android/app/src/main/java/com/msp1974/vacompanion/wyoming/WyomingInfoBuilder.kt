@@ -16,6 +16,7 @@ class WyomingIdentity(
     val model: String,
     val manufacturer: String,
     val appVersion: String,
+    val pairingToken: String,
 )
 
 class WyomingInfoBuilder(private val deviceManager: DeviceManager) {
@@ -27,6 +28,7 @@ class WyomingInfoBuilder(private val deviceManager: DeviceManager) {
             model = deviceManager.deviceInfo.hardware.model,
             manufacturer = deviceManager.deviceInfo.hardware.manufacturer,
             appVersion = deviceManager.deviceInfo.software.appVersion,
+            pairingToken = deviceManager.config.pairingToken,
         )
     }
 

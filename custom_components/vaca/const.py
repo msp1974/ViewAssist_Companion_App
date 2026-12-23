@@ -4,6 +4,7 @@ DOMAIN = "vaca"
 MIN_APK_VERSION = "0.14.2"
 
 CONF_HA_URL = "ha_url"
+CONF_PAIRING_TOKEN = "pairing_token"
 
 SAMPLE_RATE = 16000
 SAMPLE_WIDTH = 2

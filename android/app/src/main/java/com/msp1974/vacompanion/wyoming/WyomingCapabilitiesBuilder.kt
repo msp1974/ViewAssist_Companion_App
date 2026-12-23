@@ -22,6 +22,7 @@ class WyomingCapabilitiesBuilder @Inject constructor(deviceManager: DeviceManage
         return buildJsonObject {
            baseCapabilities.forEach { (key, value) -> put(key, value) }
             put("wake_word_audio", true)
+            put("pairing_token", config.pairingToken)
             putJsonArray("wake_sounds") {
                 availableWakeSounds.forEach { sound ->
                     add(buildJsonObject {
