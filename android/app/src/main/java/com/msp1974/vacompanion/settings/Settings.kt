@@ -274,6 +274,16 @@ class APPConfig @Inject constructor(val context: Context) {
         onValueChangedListener(property, oldValue, newValue)
     }
 
+    // Night mode: while on, the screen uses brightnessNightMode and automatic brightness is
+    // overridden (screenAutoBrightness itself is left alone, so it applies again when night mode ends).
+    var nightMode: Boolean by Delegates.observable(false) { property, oldValue, newValue ->
+        onValueChangedListener(property, oldValue, newValue)
+    }
+
+    var brightnessNightMode: Float by Delegates.observable(DEFAULT_BRIGHTNESS_NIGHT_MODE) { property, oldValue, newValue ->
+        onValueChangedListener(property, oldValue, newValue)
+    }
+
     var screenAutoBrightness: Boolean by Delegates.observable(DEFAULT_SCREEN_AUTO_BRIGHTNESS) { property, oldValue, newValue ->
         onValueChangedListener(property, oldValue, newValue)
     }
@@ -628,6 +638,8 @@ class APPConfig @Inject constructor(val context: Context) {
         settings["mic_gain"]?.jsonPrimitive?.intOrNull?.let { micGain = it }
         settings["mute"]?.jsonPrimitive?.booleanOrNull?.let { isMuted = it }
         settings["screen_brightness"]?.jsonPrimitive?.floatOrNull?.let { screenBrightness = it / 100 }
+        settings["night_mode"]?.jsonPrimitive?.booleanOrNull?.let { nightMode = it }
+        settings["brightness_night_mode"]?.jsonPrimitive?.floatOrNull?.let { brightnessNightMode = it.coerceIn(0f, 25f) / 100 }
         settings["screen_auto_brightness"]?.jsonPrimitive?.booleanOrNull?.let { screenAutoBrightness = it }
         settings["screen_always_on"]?.jsonPrimitive?.booleanOrNull?.let { screenAlwaysOn = it }
         settings["do_not_disturb"]?.jsonPrimitive?.booleanOrNull?.let { doNotDisturb = it }
@@ -747,6 +759,7 @@ class APPConfig @Inject constructor(val context: Context) {
         const val DEFAULT_MUSIC_VOLUME = 10
         const val DEFAULT_ALARM_VOLUME = 10
         const val DEFAULT_SCREEN_BRIGHTNESS = 0.5f
+        const val DEFAULT_BRIGHTNESS_NIGHT_MODE = 0.05f
         const val DEFAULT_SCREEN_AUTO_BRIGHTNESS = true
         const val DEFAULT_DUCKING_VOLUME = 2
         const val DUCK_SCOPE_AREA = "area"

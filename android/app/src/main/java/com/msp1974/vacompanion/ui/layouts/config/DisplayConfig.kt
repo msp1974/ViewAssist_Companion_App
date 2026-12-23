@@ -25,6 +25,12 @@ fun displayConfig(vm: VAViewModel): ConfigSection {
                 Icons.Default.Brightness6, key = "screen_brightness", min = 0, max = 100, unit = "%",
                 get = { (c.screenBrightness * 100).roundToInt() }, set = { c.screenBrightness = it / 100f }),
 
+            ConfigItem.Toggle(BRIGHTNESS, "Night mode", "Use the night brightness below instead of automatic brightness",
+                Icons.Default.Bedtime, key = "night_mode", get = { c.nightMode }, set = { c.nightMode = it }),
+            ConfigItem.IntValue(BRIGHTNESS, "Night mode brightness", "Used while night mode is on",
+                Icons.Default.Brightness3, key = "brightness_night_mode", min = 0, max = 25, unit = "%",
+                get = { (c.brightnessNightMode * 100).roundToInt() }, set = { c.brightnessNightMode = it / 100f }),
+
             ConfigItem.Toggle(SCREEN, "Always on", "Never switch the screen off", Icons.Default.LightMode,
                 key = "screen_always_on", get = { c.screenAlwaysOn }, set = { c.screenAlwaysOn = it }),
             ConfigItem.IntValue(SCREEN, "Screen timeout", "How long before the screen switches off",

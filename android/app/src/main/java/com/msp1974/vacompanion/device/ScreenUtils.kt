@@ -47,8 +47,7 @@ class ScreenUtils (val context: Context, val config: APPConfig) : ContextWrapper
             ScreenOnMode.ON -> {
                 setOverlay(false)
                 setScreenAlwaysOn(window, config.screenAlwaysOn)
-                setScreenBrightness(window, config.screenBrightness)
-                setScreenAutoBrightness(config.screenAutoBrightness)
+                applyBrightness(window)
                 setScreenTimeout(config.screenTimeout)
                 wakeScreen()
             }
@@ -96,12 +95,26 @@ class ScreenUtils (val context: Context, val config: APPConfig) : ContextWrapper
                         // Doing this while the screen is off prevents the "1 second turn off"
                         // from happening immediately on the next wake.
                         setScreenTimeout(config.screenTimeout)
-                        setScreenBrightness(window, config.screenBrightness)
+                        applyBrightness(window)
                         setOverlay(false)
                         log.d("Screen settings restored for next wake")
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * Sets the normal (screen on) brightness: the night mode brightness while night mode is on,
+     * overriding automatic brightness, otherwise the brightness / automatic brightness settings.
+     */
+    fun applyBrightness(window: Window) {
+        if (config.nightMode) {
+            setScreenAutoBrightness(false)
+            setScreenBrightness(window, config.brightnessNightMode)
+        } else {
+            setScreenAutoBrightness(config.screenAutoBrightness)
+            setScreenBrightness(window, config.screenBrightness)
         }
     }
 

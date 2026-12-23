@@ -113,6 +113,9 @@
             },
             "bump_sensitivity": {
                 "name": "Stötkänslighet"
+            },
+            "brightness_night_mode": {
+                "name": "Ljusstyrka i nattläge"
             }
         },
         "select": {
@@ -282,6 +285,9 @@
             },
             "screen_saver": {
                 "name": "Skärmsläckare"
+            },
+            "night_mode": {
+                "name": "Nattläge"
             }
         }
     }

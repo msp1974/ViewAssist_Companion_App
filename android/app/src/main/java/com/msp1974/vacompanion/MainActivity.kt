@@ -683,16 +683,10 @@ class MainActivity : AppCompatActivity(), EventListener, ComponentCallbacks2 {
                         val enabled = event.newValue as Boolean
                         screen.setScreenAlwaysOn(window, enabled)
                     }
-                    "screenAutoBrightness" -> {
-                        val enabled = event.newValue as Boolean
+                    // applyBrightness() picks night mode's brightness over these while night mode is on.
+                    "screenAutoBrightness", "screenBrightness", "nightMode", "brightnessNightMode" -> {
                         if (screen.isScreenOn() and !viewModel.vacaState.value.screenBlank) {
-                            screen.setScreenAutoBrightness(enabled)
-                            if (!enabled) screen.setScreenBrightness(window, config.screenBrightness)
-                        }
-                    }
-                    "screenBrightness" -> {
-                        if (screen.isScreenOn() and !viewModel.vacaState.value.screenBlank) {
-                            screen.setScreenBrightness(window, event.newValue as Float)
+                            screen.applyBrightness(window)
                         }
                     }
                     "screenTimeout" -> screen.setScreenTimeout(config.screenTimeout)

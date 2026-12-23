@@ -163,6 +163,9 @@
             },
             "bump_sensitivity": {
                 "name": "Bump sensitivity"
+            },
+            "brightness_night_mode": {
+                "name": "Night mode brightness"
             }
         },
         "select": {
@@ -365,6 +368,9 @@
             },
             "rtsp_enabled": {
                 "name": "Video Stream Enabled"
+            },
+            "night_mode": {
+                "name": "Night mode"
             }
         }
     }
