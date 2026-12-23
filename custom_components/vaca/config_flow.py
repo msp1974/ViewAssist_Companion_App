@@ -45,6 +45,10 @@ class VAWyomingConfigFlow(WyomingConfigFlow, domain=DOMAIN):
 
         Returns None if no configured device has this token (normal discovery carries on).
         """
+        # One flow at a time per device, so two announcements of the same device (e.g. on both
+        # IPv4 and IPv6) don't race to update the entry. Normal discovery sets its own id after.
+        await self.async_set_unique_id(f"{DOMAIN}_{token}")
+
         entry = next(
             (
                 e
