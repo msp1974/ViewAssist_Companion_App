@@ -92,23 +92,15 @@ abstract class SatelliteAudioStream(
         scope.launch {
             try {
                 if (streaming && mediaManager.voicePlayer.isPlaying()) {
-                    // We send 'played' but we DON'T stop immediately, to allow draining.
-                    // The next synthesizer or a reset will stop it properly.
-                    mediaManager.voicePlayer.flush()
-                    withTimeout(1.seconds) {
-                        while (mediaManager.voicePlayer.isPlaying()) {
-                            delay(100.milliseconds)
-                        }
-                    }
+                    mediaManager.voicePlayer.drain()
                 }
-                // Force stop audio as something is wrong
-                mediaManager.voicePlayer.forceStop(releaseAudioFocus)
-            } catch (_: Exception) {
-                Timber.d("Audio stop timed out")
             } finally {
                 withContext(NonCancellable) {
-                    finished.complete(Unit)
-                    onStreamEnded()
+                    // Aborted while draining: the player may already belong to a new stream.
+                    if (!finished.isCompleted) {
+                        mediaManager.voicePlayer.forceStop(releaseAudioFocus)
+                        if (finished.complete(Unit)) onStreamEnded()
+                    }
                 }
             }
         }

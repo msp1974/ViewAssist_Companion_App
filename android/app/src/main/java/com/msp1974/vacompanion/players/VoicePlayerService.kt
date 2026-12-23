@@ -36,6 +36,10 @@ class VoicePlayerService : Service(), EventListener {
     var isReady = false
     var isPlaying = false
 
+    // Frames accepted by the current track, to tell how much is still to be played at the end.
+    @Volatile private var framesWritten = 0L
+    private var frameBytes = DEFAULT_WIDTH * DEFAULT_CHANNELS
+
     companion object {
         var sInstance: VoicePlayerService? = null
         const val DEFAULT_RATE = 22050
@@ -99,6 +103,9 @@ class VoicePlayerService : Service(), EventListener {
         // a track replaced without release() leaks that memory until GC finalises it - enough
         // of them and the music player can no longer create its own track (error -12).
         releaseTrack()
+        framesWritten = 0
+        // As createPlayer() reads them. AudioFormat.getFrameSizeInBytes() needs Android 10.
+        frameBytes = (if (width == 2) 2 else 1) * (if (channels == 1) 1 else 2)
         mediaPlayer = createPlayer(rate, width, channels)
         mediaPlayer?.setVolume(1.0f)
 
@@ -117,12 +124,36 @@ class VoicePlayerService : Service(), EventListener {
         }
         try {
             isPlaying = true
-            val writeResult = mediaPlayer?.write(buffer, 0, buffer.size) ?: 0
+            val track = mediaPlayer ?: return
+            val writeResult = track.write(buffer, 0, buffer.size)
             if (writeResult < 0) {
                 Timber.w("AudioTrack write failed with code $writeResult")
+            } else {
+                framesWritten += writeResult / frameBytes
             }
         } catch (e: Exception) {
             Timber.e("Error writing voice audio: $e")
+        }
+    }
+
+    /**
+     * Ends the audio but lets what is already buffered play out. Returns how long that takes; the
+     * track must not be released (see [stop]) before then, as releasing it discards the buffer.
+     */
+    fun finishPlayback(): Long {
+        val track = mediaPlayer ?: return 0
+        isReady = false
+        return try {
+            // Read before stop(), after which the position is reported as 0.
+            val waitMs = PlaybackDrain.waitMs(
+                framesWritten, track.playbackHeadPosition, track.bufferSizeInFrames, track.sampleRate
+            )
+            track.stop()
+            Timber.d("Voice audio ended, playing out the buffer (${waitMs}ms)")
+            waitMs
+        } catch (e: Exception) {
+            Timber.w("Error finishing voice audio: ${e.message}")
+            0
         }
     }
 
