@@ -28,7 +28,6 @@ from homeassistant.components.assist_satellite import (
 from homeassistant.components.wyoming import DomainDataItem, WyomingService
 from homeassistant.components.wyoming.assist_satellite import WyomingAssistSatellite
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_URL
 from homeassistant.core import CoreState, HomeAssistant, callback
 from homeassistant.helpers import area_registry as ar, device_registry as dr
 from homeassistant.helpers.dispatcher import async_dispatcher_send
@@ -375,16 +374,11 @@ class ViewAssistSatelliteEntity(WyomingAssistSatellite, VASatelliteEntity):
             self.device.custom_settings["ha_dashboard"] = home.removeprefix("/")
             self.device.custom_settings["area"] = self._get_area_name()
 
-            # With a single Music Assistant server, pass its url directly
-            ma_entries = self.hass.config_entries.async_entries("music_assistant")
-            # With none, clear any stale value left from a server that has been removed. With
-            # several, keep what the Music Assistant server select chose.
-            if len(ma_entries) == 1:
-                self.device.custom_settings["sendspin_preferred_server"] = ma_entries[
-                    0
-                ].data.get(CONF_URL, "")
-            elif not ma_entries:
-                self.device.custom_settings["sendspin_preferred_server"] = ""
+            # Keep what the Music Assistant server select chose: a server id, or an older url
+            # until the device pins it to an id. Never fill it in from the Music Assistant
+            # config entry's url, which may be an address (e.g. a VPN one) the server doesn't
+            # connect from. Otherwise send a blank, which accepts any server.
+            self.device.custom_settings.setdefault("sendspin_preferred_server", "")
         # Add custom files data
         self.device.custom_settings[
             "custom_files"

@@ -41,6 +41,13 @@ interface NativeSendspinCallbacks {
         speed: Int,
     )
 
+    /**
+     * A server's hello arrived. [serverId] is its persistent id, [name] its display name and
+     * [address] the address it connected from (blank when it can't be told). [accepted] is false
+     * when it was refused because another server is preferred.
+     */
+    fun onServerSeen(serverId: String, name: String, address: String, accepted: Boolean)
+
     /** The connection to the server was lost, so the track details are no longer valid. */
     fun onMetadataCleared()
 
@@ -116,14 +123,16 @@ object NativeSendspin {
     external fun nativeSendCommand(handle: Long, command: String, arg: Long): Boolean
 
     /**
-     * Restricts the player to the server at [ip], a dotted IPv4 address, and tells it where to
-     * reach that server: with a non-blank [connectUrl] (e.g. "ws://192.168.1.5:8927/sendspin") the
-     * player connects out to it and keeps retrying, instead of waiting to be found. Any other
-     * server is refused. A blank [ip] accepts any server (Auto). An [ip] that is not an address
-     * (e.g. "unresolved") with a blank [connectUrl] refuses every server. A connected server that
-     * isn't the preferred one is disconnected, so this can be changed while connected.
+     * Restricts the player to one server. With a non-blank [serverId] it is the server whose hello
+     * carries that id, wherever it connects from ([ip] is then ignored). Otherwise it is the
+     * server at [ip], a dotted IPv4 address (an [ip] that is not an address, e.g. "unresolved",
+     * refuses every server). With both blank any server is accepted (Auto). A non-blank
+     * [connectUrl] (e.g. "ws://192.168.1.5:8927/sendspin") makes the player connect out to the
+     * server and keep retrying, instead of waiting to be found. Any other server is refused, and a
+     * connected one that isn't the preferred one is disconnected, so this can be changed while
+     * connected.
      */
-    external fun nativeSetPreferredServer(handle: Long, ip: String, connectUrl: String)
+    external fun nativeSetPreferredServer(handle: Long, serverId: String, ip: String, connectUrl: String)
 
     external fun nativeIsConnected(handle: Long): Boolean
 

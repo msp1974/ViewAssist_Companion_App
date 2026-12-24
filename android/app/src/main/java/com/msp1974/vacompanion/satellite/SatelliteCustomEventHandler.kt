@@ -200,7 +200,7 @@ class SatelliteCustomEventHandler(
                 val infoBuilder = WyomingInfoBuilder(deviceManager)
                 satellite.sendEvent("info", infoBuilder.buildInfo())
             }
-            "updateCustomFiles" -> {
+            "updateCustomFiles", "sendspinServersChanged" -> {
                 satellite.sendCapabilities()
             }
             "gesture" -> {

@@ -3,6 +3,7 @@ package com.msp1974.vacompanion.ui.layouts.config
 import android.app.Application
 import android.content.Intent
 import android.provider.Settings
+import com.msp1974.vacompanion.sendspin.SendspinServerSetting
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.ui.graphics.Color
@@ -67,7 +68,14 @@ fun servicesConfig(vm: VAViewModel): ConfigSection {
                     }
                 }),
             ConfigItem.Info(SENDSPIN, "Preferred server", null, Icons.Default.Dns,
-                value = { c.sendspinPreferredServer.ifBlank { "Automatic" } }),
+                value = {
+                    val id = SendspinServerSetting.idOf(c.sendspinPreferredServer)
+                    when {
+                        id.isNotEmpty() -> c.sendspinSeenServers.firstOrNull { it.id == id }?.name ?: id
+                        c.sendspinPreferredServer.isBlank() -> "Automatic"
+                        else -> c.sendspinPreferredServer
+                    }
+                }),
             ConfigItem.Toggle(SENDSPIN, "Now playing overlay", "Show the player on screen while Sendspin audio plays",
                 Icons.Default.MusicNote, key = "sendspin_overlay_enabled",
                 get = { c.sendspinOverlayEnabled }, set = { c.sendspinOverlayEnabled = it }),

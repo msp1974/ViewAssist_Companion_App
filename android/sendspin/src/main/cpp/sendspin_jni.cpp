@@ -194,6 +194,7 @@ public:
     jmethodID on_group_id_mid = nullptr;
     jmethodID on_controller_mid = nullptr;
     jmethodID on_colors_mid = nullptr;
+    jmethodID on_server_seen_mid = nullptr;
 
     std::thread loop_thread;
     std::atomic<bool> running{false};
@@ -204,8 +205,13 @@ public:
 
     uint16_t listen_port = 0;
 
-    // Dotted IPv4 address of the only server allowed to connect; empty accepts any. Only touched
-    // on the loop thread (changes are queued).
+    // Id (from its hello) of the only server allowed to connect; empty = not chosen by id. This is
+    // the preferred way to pick a server: it holds whatever address the server connects from.
+    // Only touched on the loop thread (changes are queued).
+    std::string preferred_server_id;
+
+    // Dotted IPv4 address of the only server allowed to connect, used only while no id is set (an
+    // older setting that gave an address); empty accepts any.
     std::string preferred_ip;
 
     // Where to connect out to the preferred server (ws://ip:port/path); empty = wait to be found.
@@ -227,6 +233,9 @@ public:
 
     // Server id to the address it was last seen connecting from; kept in memory only.
     std::map<std::string, std::string> id_to_ip;
+
+    // Id of the server whose hello was last reported to Kotlin, so each connection is reported once.
+    std::string reported_id;
 
     // The library doesn't expose where a connection came from, so find the remote IPv4 address
     // of every inbound socket on our listening port by asking the kernel about our own fds.
@@ -272,6 +281,10 @@ public:
     // apart from another server it is refused, and the preferred server is then reached by
     // connecting out to it, so a wrong guess never lets another server in.
     Verdict check_server(const std::string& id) {
+        // Chosen by id: that is the whole test, wherever the server connects from.
+        if (!preferred_server_id.empty()) {
+            return id == preferred_server_id ? Verdict::ALLOW : Verdict::REFUSE;
+        }
         if (!preferred_id.empty() && id == preferred_id) return Verdict::ALLOW;
         const auto peers = inbound_peers();
         if (peers.empty()) {
@@ -325,7 +338,8 @@ public:
             if (!now_connected) verified_id.clear();
             if (!now_connected && was_connected) outbound_attempt = false;
             const auto now = std::chrono::steady_clock::now();
-            if (!client->is_connected() && !preferred_ip.empty() && !connect_url.empty() &&
+            if (!now_connected) reported_id.clear();
+            if (!client->is_connected() && restricted() && !connect_url.empty() &&
                 now >= next_connect) {
                 // Reach the preferred server ourselves rather than wait for it to find us.
                 __android_log_print(ANDROID_LOG_INFO, TAG, "connecting to preferred server %s",
@@ -335,7 +349,17 @@ public:
                 next_connect = now + connect_backoff;
                 connect_backoff = std::min(connect_backoff * 2, std::chrono::milliseconds(30000));
             }
-            if (now_connected && !preferred_ip.empty()) {
+            if (now_connected && !restricted()) {
+                // Auto: whichever server connects is accepted. Tell Kotlin which it is (once per
+                // connection) so it can be picked by name.
+                if (const auto seen = client->get_server_information()) {
+                    if (seen->server_id != reported_id) {
+                        reported_id = seen->server_id;
+                        report_server_seen(*seen, true);
+                    }
+                }
+            }
+            if (now_connected && restricted()) {
                 // The library accepts whichever server connects first and has no hook to refuse
                 // one earlier, so a server that isn't the preferred one is dropped as soon as its
                 // hello names it, before it is reported as connected.
@@ -349,6 +373,7 @@ public:
                         switch (check_server(info->server_id)) {
                             case Verdict::ALLOW:
                                 verified_id = info->server_id;
+                                report_server_seen(*info, true);
                                 connect_backoff = std::chrono::milliseconds(1000);
                                 now_connected = true;
                                 __android_log_print(ANDROID_LOG_INFO, TAG,
@@ -360,7 +385,10 @@ public:
                                     ANDROID_LOG_INFO, TAG,
                                     "refusing server '%s' (%s): not the preferred server %s",
                                     info->name.c_str(), info->server_id.c_str(),
-                                    preferred_ip.c_str());
+                                    preferred_server_id.empty() ? preferred_ip.c_str()
+                                                                : preferred_server_id.c_str());
+                                // Reported before the disconnect, so it can be chosen from the list.
+                                report_server_seen(*info, false);
                                 client->disconnect(sendspin::SendspinGoodbyeReason::ANOTHER_SERVER);
                                 outbound_attempt = false;
                                 // Go straight back to the preferred server.
@@ -381,6 +409,28 @@ public:
         }
         // Sends goodbyes, closes connections and fires the roles' clear callbacks.
         client->stop();
+    }
+
+    // A server is being held to a choice, by id or (older settings) by address.
+    bool restricted() const { return !preferred_server_id.empty() || !preferred_ip.empty(); }
+
+    // Reports a server whose hello has arrived and whether it was accepted: its id, name and,
+    // when it can be told, the address it connected from (empty when not known).
+    void report_server_seen(const sendspin::ServerInformationObject& info, bool accepted) {
+        JNIEnv* env = env_for_this_thread();
+        if (env == nullptr || on_server_seen_mid == nullptr) return;
+        std::string address;
+        const auto peers = inbound_peers();
+        if (peers.size() == 1) address = peers[0];
+        jstring id = env->NewStringUTF(info.server_id.c_str());
+        jstring name = env->NewStringUTF(info.name.c_str());
+        jstring addr = env->NewStringUTF(address.c_str());
+        env->CallVoidMethod(callbacks, on_server_seen_mid, id, name, addr,
+                            static_cast<jboolean>(accepted));
+        clear_exception(env);
+        env->DeleteLocalRef(id);
+        env->DeleteLocalRef(name);
+        env->DeleteLocalRef(addr);
     }
 
     void report_connection(bool now_connected) {
@@ -591,6 +641,8 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_msp1974_sendspin_NativeSendspin_nati
     bridge->on_controller_mid =
         find_method(env, cls, "onControllerState", "(Ljava/lang/String;ZLjava/lang/String;)V");
     bridge->on_colors_mid = find_method(env, cls, "onColors", "(IIII)V");
+    bridge->on_server_seen_mid = find_method(
+        env, cls, "onServerSeen", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V");
     env->DeleteLocalRef(cls);
     if (bridge->on_metadata_mid == nullptr || bridge->on_metadata_clear_mid == nullptr ||
         bridge->on_playback_state_mid == nullptr || bridge->on_group_id_mid == nullptr ||
@@ -721,20 +773,23 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_msp1974_sendspin_NativeSendspin_n
     return JNI_TRUE;
 }
 
-// Sets the IPv4 address of the only server allowed to connect (blank allows any) and the URL to
-// connect out to it (blank = wait for it). A connected server at another address is dropped on
-// the loop's next pass.
+// Sets which server may connect: by its [server_id] (blank = not chosen by id), or failing that
+// by the IPv4 address [ip] (blank allows any), and the URL to connect out to it (blank = wait for
+// it). A connected server that isn't the one chosen is dropped on the loop's next pass.
 extern "C" JNIEXPORT void JNICALL Java_com_msp1974_sendspin_NativeSendspin_nativeSetPreferredServer(
-    JNIEnv* env, jobject, jlong handle, jstring ip, jstring url) {
+    JNIEnv* env, jobject, jlong handle, jstring server_id, jstring ip, jstring url) {
     Bridge* bridge = bridge_from(handle);
     if (bridge == nullptr) return;
+    std::string id_value = to_std_string(env, server_id);
     std::string value = to_std_string(env, ip);
     std::string connect_to_url = to_std_string(env, url);
-    bridge->post([bridge, value = std::move(value), connect_to_url = std::move(connect_to_url)] {
+    bridge->post([bridge, id_value = std::move(id_value), value = std::move(value),
+                  connect_to_url = std::move(connect_to_url)] {
         if (value != bridge->preferred_ip) {
             bridge->preferred_id.clear();
             bridge->id_to_ip.clear();
         }
+        bridge->preferred_server_id = id_value;
         bridge->preferred_ip = value;
         bridge->connect_url = connect_to_url;
         bridge->verified_id.clear();
