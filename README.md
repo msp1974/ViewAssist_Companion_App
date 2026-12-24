@@ -105,6 +105,13 @@ data:
 
 Full instructions are in the [Getting Started guide](https://github.com/msp1974/ViewAssist_Companion_App/wiki/Getting-Started).
 
+### 🔐 Logging in with OpenID Connect (SSO)
+
+If Home Assistant uses single sign-on through [hass-oidc-auth](https://github.com/christiaangoossens/hass-oidc-auth) (for example with Authentik), the whole login, including your identity provider's pages, happens inside the app's own web view. hass-oidc-auth is the integration this has been tested with.
+
+- The Home Assistant URL set for the device must be the address registered with your identity provider (for example `https://ha.example.com`), because hass-oidc-auth builds its callback address from the address the app used.
+- Providers that refuse to run in an embedded web view (Google, for example) and passkey-only logins may not work. As an alternative, use Home Assistant's `trusted_networks` auth provider for the device's IP address.
+
 ## 📱 Device Compatibility
 
 VACA runs on most Android 8+ devices. Keep the device powered, as on-device wake word and camera motion detection use a lot of battery.
