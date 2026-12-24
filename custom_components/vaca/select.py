@@ -455,7 +455,17 @@ class WyomingSatelliteWakeWordEngineSelect(BaseFeedbackSelectEntity):
 
 
 class WyomingSatelliteMusicAssistantServerSelect(BaseFeedbackSelectEntity):
-    """Entity to select the Music Assistant server."""
+    """Entity to select the Music Assistant (Sendspin) server.
+
+    Auto accepts any server. Choosing one makes the device accept only the server with that id,
+    which holds whatever address it connects from (LAN, VPN, container). The choices are the
+    servers the device has seen connect, reported in its capabilities, so a server appears here
+    after it has connected once.
+
+    The setting sent to the device is "id:<server id>". An older choice was a Music Assistant
+    config entry, sent as its url: the device switches that to the server's id once it has
+    accepted the server, and sends the id back, which this entity then shows by name.
+    """
 
     entity_description = SelectEntityDescription(
         key="sendspin_preferred_server",
@@ -464,22 +474,112 @@ class WyomingSatelliteMusicAssistantServerSelect(BaseFeedbackSelectEntity):
         icon="mdi:music-box-multiple",
     )
     _attr_options = ["Auto"]
+    _attr_device_listeners = ["capabilities_update"]
 
-    def _get_servers(self) -> dict[str, str]:
-        """Return available Music Assistant servers as name -> url."""
+    # The server chosen, by id, and the name it was last shown under (kept for when the device
+    # hasn't reported it, e.g. just after a restart).
+    _selected_id: str | None = None
+    _selected_label: str | None = None
+
+    async def async_added_to_hass(self) -> None:
+        """Restore the chosen server's id before the base class restores the option."""
+        state = await self.async_get_last_state()
+        if state is not None and (server_id := state.attributes.get("server_id")):
+            self._selected_id = server_id
+            self._selected_label = state.state
+        await super().async_added_to_hass()
+
+    def _reported_servers(self) -> dict[str, str]:
+        """Return the servers the device has seen as id -> display name."""
+        servers = (self._device.capabilities or {}).get("sendspin_servers") or []
+        names = [str(s.get("name") or s.get("id")) for s in servers if s.get("id")]
+        result: dict[str, str] = {}
+        for server in servers:
+            if not (server_id := server.get("id")):
+                continue
+            name = str(server.get("name") or server_id)
+            # Two servers can share a name: tell them apart by the start of their id.
+            result[server_id] = f"{name} ({server_id[:6]})" if names.count(name) > 1 else name
+        return result
+
+    def _legacy_servers(self) -> dict[str, str]:
+        """Return Music Assistant config entries as title -> url (the older way to choose)."""
         return {
             entry.title: entry.data.get(CONF_URL, "")
             for entry in self.hass.config_entries.async_entries("music_assistant")
         }
 
+    def _label_for(self, server_id: str) -> str:
+        """Name to show for a server id."""
+        return (
+            self._reported_servers().get(server_id)
+            or self._selected_label
+            or f"Unknown server ({server_id[:6]})"
+        )
+
     @property
     def options(self) -> list[str]:
-        """Return the list of available Music Assistant servers."""
-        return ["Auto", *self._get_servers()]
+        """Return Auto and the servers the device has seen."""
+        options = ["Auto", *self._reported_servers().values()]
+        if self._selected_id and (label := self._label_for(self._selected_id)) not in options:
+            options.append(label)
+        elif self._attr_current_option and self._attr_current_option not in options:
+            # An older choice still showing, until the device pins it to an id.
+            options.append(self._attr_current_option)
+        return options
+
+    @property
+    def current_option(self) -> str | None:
+        """Return the chosen server, shown by its current name."""
+        if self._selected_id:
+            return self._label_for(self._selected_id)
+        return self._attr_current_option
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Keep the chosen server's id, so it survives a restart before the device reports."""
+        return {"server_id": self._selected_id} if self._selected_id else None
+
+    async def async_select_option(self, option: str, send_to_device: bool = True) -> None:
+        """Select a server."""
+        ids = {label: sid for sid, label in self._reported_servers().items()}
+        if option in ids:
+            self._selected_id = ids[option]
+            self._selected_label = option
+        elif option == self._selected_label and self._selected_id:
+            pass  # the server restored from before, not reported yet
+        else:
+            self._selected_id = None
+            self._selected_label = None
+        await super().async_select_option(option, send_to_device)
 
     def _option_value_convert(self, option: str) -> str:
-        """Convert the selected server name to its url."""
-        return self._get_servers().get(option, "")
+        """Convert the selected option to the setting the device is sent."""
+        if self._selected_id and option == self._label_for(self._selected_id):
+            return f"id:{self._selected_id}"
+        return self._legacy_servers().get(option, "")
+
+    def _option_setting_value_convert(self, setting_value: str) -> str:
+        """Convert the device's setting to the option to show."""
+        setting_value = str(setting_value or "").strip()
+        if setting_value.startswith("id:"):
+            server_id = setting_value.removeprefix("id:").strip() or None
+            if server_id != self._selected_id:
+                self._selected_label = None  # the old name belongs to another server
+            self._selected_id = server_id
+            if self._selected_id:
+                self._selected_label = self._reported_servers().get(
+                    self._selected_id, self._selected_label
+                )
+                return self._label_for(self._selected_id)
+        if setting_value:
+            # An older url setting: show the matching Music Assistant entry.
+            for title, url in self._legacy_servers().items():
+                if url == setting_value:
+                    return title
+        self._selected_id = None
+        self._selected_label = None
+        return "Auto"
 
 
 class _WyomingSatelliteAudioDeviceSelect(BaseFeedbackSelectEntity):

@@ -173,7 +173,20 @@ class SendspinPlayer(
     // lookup is retried.
     private fun applyPreferredServer() {
         val generation = preferredGeneration.incrementAndGet()
-        val url = config.sendspinPreferredServer
+        // Chosen by id: that alone decides which server is accepted, so there is no address to
+        // work out. The address it last connected from is only a place to try connecting out to.
+        val serverId = SendspinServerSetting.idOf(config.sendspinPreferredServer)
+        if (serverId.isNotEmpty()) {
+            val hint = config.sendspinSeenServers.firstOrNull { it.id == serverId }?.address.orEmpty()
+            pushPreferredServer(
+                ip = "",
+                connectUrl = if (Patterns.IP_ADDRESS.matcher(hint).matches()) connectUrl(hint) else "",
+                serverId = serverId,
+            )
+            return
+        }
+        // An older setting: the server's web URL, which limits it to that address.
+        val url = SendspinServerSetting.urlOf(config.sendspinPreferredServer)
         if (url.isBlank()) {
             pushPreferredServer("", "")
             return
@@ -243,9 +256,9 @@ class SendspinPlayer(
 
     private fun connectUrl(ip: String) = "ws://$ip:$SERVER_SENDSPIN_PORT$SERVER_SENDSPIN_PATH"
 
-    private fun pushPreferredServer(ip: String, connectUrl: String) {
+    private fun pushPreferredServer(ip: String, connectUrl: String, serverId: String = "") {
         val h = handle
-        if (h != 0L) NativeSendspin.nativeSetPreferredServer(h, ip, connectUrl)
+        if (h != 0L) NativeSendspin.nativeSetPreferredServer(h, serverId, ip, connectUrl)
     }
 
     fun destroy() {
@@ -337,6 +350,28 @@ class SendspinPlayer(
         this.muted = muted
         prefs.edit().putBoolean(PREF_MUTED, muted).apply()
         applyGain()
+    }
+
+    override fun onServerSeen(serverId: String, name: String, address: String, accepted: Boolean) {
+        Timber.i("Sendspin: server '$name' ($serverId) ${if (accepted) "accepted" else "refused"}")
+        // Keep it, so Home Assistant can offer it by name.
+        val before = config.sendspinSeenServers
+        val after = SeenServers.record(before, serverId, name, address, System.currentTimeMillis())
+        if (after !== before) {
+            config.sendspinSeenServers = after
+            config.eventBroadcaster.notifyEvent(Event("sendspinServersChanged", before.size, after.size))
+        }
+
+        // A server chosen the older way, by its web URL, is now known by id: switch the setting to
+        // the id so it no longer depends on the address, and tell HA so its select follows.
+        val setting = config.sendspinPreferredServer
+        if (accepted && SendspinServerSetting.urlOf(setting).isNotEmpty()) {
+            val pinned = SendspinServerSetting.forId(serverId)
+            Timber.i("Sendspin: preferred server '$setting' is '$name', now chosen by its id")
+            config.pendingHaSettings["sendspin_preferred_server"] = pinned
+            config.sendspinPreferredServer = pinned
+            config.eventBroadcaster.notifyEvent(Event("sendSettingToHA", "sendspin_preferred_server", pinned))
+        }
     }
 
     override fun onConnectionChanged(connected: Boolean, serverName: String?) {

@@ -14,6 +14,8 @@ import androidx.core.content.edit
 import com.google.android.gms.common.util.ClientLibraryUtils.getPackageInfo
 import com.msp1974.vacompanion.data.AvailableAlarm
 import com.msp1974.vacompanion.data.AvailableWakeSound
+import com.msp1974.vacompanion.sendspin.SeenServer
+import com.msp1974.vacompanion.sendspin.SeenServers
 import com.msp1974.vacompanion.utils.Event
 import com.msp1974.vacompanion.utils.EventNotifier
 import com.msp1974.vacompanion.utils.FirebaseManager
@@ -556,7 +558,19 @@ class APPConfig @Inject constructor(val context: Context) {
     // HA only, and persisted so it applies after a reboot before HA has reconnected.
     var sendspinPreferredServer: String
         get() = this.sharedPrefs.getString("sendspin_preferred_server", "") ?: ""
-        set(value) = this.sharedPrefs.edit { putString("sendspin_preferred_server", value.trim()) }
+        set(value) {
+            val old = sendspinPreferredServer
+            val new = value.trim()
+            this.sharedPrefs.edit { putString("sendspin_preferred_server", new) }
+            // Not an observable property, so tell the Sendspin player itself.
+            if (old != new) eventBroadcaster.notifyEvent(Event("sendspin_preferred_server", old, new))
+        }
+
+    // Sendspin servers this device has seen connect (SeenServers, as JSON), so Home Assistant can
+    // offer them by name to choose the preferred server from.
+    var sendspinSeenServers: List<SeenServer>
+        get() = SeenServers.parse(this.sharedPrefs.getString("sendspin_seen_servers", "") ?: "")
+        set(value) = this.sharedPrefs.edit { putString("sendspin_seen_servers", SeenServers.encode(value)) }
 
     // Whether to run the Home Assistant Bluetooth proxy (this device appears as an ESPHome node that
     // forwards BLE advertisements and GATT connections). On-device preference that can also be

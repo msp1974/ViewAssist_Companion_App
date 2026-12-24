@@ -23,6 +23,16 @@ class WyomingCapabilitiesBuilder @Inject constructor(deviceManager: DeviceManage
            baseCapabilities.forEach { (key, value) -> put(key, value) }
             put("wake_word_audio", true)
             put("pairing_token", config.pairingToken)
+            // Sendspin servers seen connecting, to choose the preferred one from by name.
+            putJsonArray("sendspin_servers") {
+                config.sendspinSeenServers.forEach { server ->
+                    add(buildJsonObject {
+                        put("id", server.id)
+                        put("name", server.name)
+                        put("address", server.address)
+                    })
+                }
+            }
             putJsonArray("wake_sounds") {
                 availableWakeSounds.forEach { sound ->
                     add(buildJsonObject {
