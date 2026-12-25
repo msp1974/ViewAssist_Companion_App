@@ -602,6 +602,11 @@ class ViewAssistSatelliteEntity(WyomingAssistSatellite, VASatelliteEntity):
         MSP - Added by MSP1974 2025-07-08
         """
         if event.type == assist_pipeline.PipelineEventType.RUN_START:
+            # Starting a run cancels the previous one, whose late RUN_END marks this new
+            # run as finished. Its audio would then be dropped, and it would never end,
+            # breaking every run after it as well.
+            self._is_pipeline_running = True
+            self._pipeline_ended_event.clear()
             if event.data and (tts_output := event.data.get("tts_output")):
                 # Get stream token early.
                 # If "tts_start_streaming" is True in INTENT_PROGRESS event, we
