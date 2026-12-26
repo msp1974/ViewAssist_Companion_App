@@ -37,6 +37,11 @@ _NOISE_SUPPRESSION_LEVEL: Final = {
 _DEFAULT_NOISE_SUPPRESSION_LEVEL: Final = "off"
 _NO_MUSIC_ASSISTANT: Final = "None"
 
+# Wake word engines that are listed first (in this order) when a satellite
+# reports them. Any other engine a satellite reports is appended after these.
+# Also used as the fallback list until a satellite has reported its models.
+_DEFAULT_WAKE_WORD_ENGINES: Final = ["openwakeword", "openwakeword_rt", "microwakeword"]
+
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -439,7 +444,38 @@ class WyomingSatelliteWakeWordEngineSelect(BaseFeedbackSelectEntity):
         entity_category=EntityCategory.CONFIG,
         icon="mdi:microphone-settings",
     )
-    _attr_options = ["openwakeword", "openwakeword_rt", "microwakeword"]
+    _attr_options = list(_DEFAULT_WAKE_WORD_ENGINES)
+    _attr_options_fn = "get_wake_word_engine_options"
+    _attr_device_listeners = ["info_update"]
+
+    def get_wake_word_engine_options(self) -> list[str]:
+        """Return the wake word engines the satellite reports as available.
+
+        Engines are taken from the attribution of the wake word models the
+        satellite advertises, so any engine the app supports (and that has
+        models on the device) appears here without changes to this integration.
+        Until the satellite has reported its models, the last known options
+        (restored state or the defaults) are used.
+        """
+        engines: set[str] = set()
+        if self._device.info and self._device.info.wake:
+            for wake_program in self._device.info.wake:
+                if wake_program.name == "available_wake_words":
+                    engines.update(
+                        model.attribution.name
+                        for model in wake_program.models
+                        if model.attribution and model.attribution.name
+                    )
+
+        if not engines:
+            return list(self._attr_options)
+
+        # Keep the current selection valid even if it has no models right now
+        if self._device.wakeword_engine:
+            engines.add(self._device.wakeword_engine)
+
+        known = [e for e in _DEFAULT_WAKE_WORD_ENGINES if e in engines]
+        return known + sorted(engines.difference(known))
 
     async def async_select_option(
         self, option: str, send_to_device: bool = True
