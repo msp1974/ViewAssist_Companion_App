@@ -175,22 +175,6 @@ class CustomWebViewClient(val viewModel: VAViewModel): WebViewClientCompat()  {
     }
 
     override fun onPageFinished(view: WebView?, url: String?) {
-        val haBase = haBaseUrl()
-        if (
-            view is CustomWebView &&
-            !url.isNullOrBlank() &&
-            isSameOrigin(url, haBase) &&
-            !isHaAuthPage(url, haBase) &&
-            config.accessToken.isNotBlank() &&
-            config.refreshToken.isNotBlank()
-        ) {
-            // A reconnect can replace the page while a native refresh is in flight,
-            // losing the original JavaScript callback. Re-inject the current session
-            // after the replacement page is ready.
-            viewModel.viewModelScope.launch {
-                view.requestAuthorisation()
-            }
-        }
         if (url != ERROR_URL && viewModel.vacaState.value.webViewPageLoadingStage == PageLoadingStage.AUTHORISED) {
             Handler(Looper.getMainLooper()).postDelayed({
                 setPageLoadingState(PageLoadingStage.LOADED)
