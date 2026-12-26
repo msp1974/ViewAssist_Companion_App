@@ -34,6 +34,9 @@
             },
             "motion_detected": {
                 "name": "Bewegung"
+            },
+            "connected": {
+                "name": "Verbunden"
             }
         },
         "button": {
@@ -48,6 +51,9 @@
             },
             "wake": {
                 "name": "Aufwecken"
+            },
+            "interrupt": {
+                "name": "Unterbrechen"
             }
         },
         "event": {
@@ -147,13 +153,13 @@
                 "name": "Weckwort 2"
             },
             "sendspin_preferred_server": {
-                "name": "Sendspin Music Assistant Server"
+                "name": "Sendspin-Server für Music Assistant"
             },
             "audio_input": {
-                "name": "Audio input"
+                "name": "Audioeingang"
             },
             "audio_output": {
-                "name": "Audio output"
+                "name": "Audioausgang"
             },
             "wake_word_sound": {
                 "name": "Weckwort-Ton",
@@ -192,7 +198,40 @@
                 "state": {
                     "off": "Aus",
                     "on": "Ein",
-                    "only_dark": "Nur bei Dunkelheit"
+                    "only_dark": "Nur bei Dunkelheit",
+                    "none": "Aus",
+                    "motion": "Bewegung",
+                    "face": "Gesicht"
+                }
+            },
+            "wake_word_engine": {
+                "name": "Weckwort-Engine",
+                "state": {
+                    "openwakeword": "OpenWakeWord(onnx)",
+                    "openwakeword_rt": "OpenWakeWord(tflite)",
+                    "microwakeword": "MicroWakeWord"
+                }
+            },
+            "alarm_sound": {
+                "name": "Alarmton"
+            },
+            "screen_orientation_mode": {
+                "name": "Bildschirmausrichtung",
+                "state": {
+                    "auto": "Automatisch",
+                    "portrait": "Hochformat",
+                    "landscape": "Querformat",
+                    "reverse_portrait": "Hochformat, umgedreht",
+                    "reverse_landscape": "Querformat, umgedreht"
+                }
+            },
+            "camera_rotation_offset": {
+                "name": "Drehung des Videostreams",
+                "state": {
+                    "0": "0",
+                    "90": "90",
+                    "180": "180",
+                    "270": "270"
                 }
             }
         },
@@ -271,10 +310,84 @@
                 "name": "Bildschirm an bei Bewegung"
             },
             "sendspin_enabled": {
-                "name": "Sendspin Enabled"
+                "name": "Sendspin aktiviert"
             },
             "night_mode": {
                 "name": "Nachtmodus"
+            },
+            "screen_on": {
+                "name": "Bildschirm"
+            },
+            "show_status_bar": {
+                "name": "Statusleiste anzeigen"
+            },
+            "enable_motion_detection": {
+                "name": "Bewegungserkennung"
+            },
+            "screen_saver": {
+                "name": "Bildschirmschoner"
+            },
+            "sendspin_overlay_enabled": {
+                "name": "Sendspin-Medien-Overlay"
+            },
+            "bluetooth_proxy_enabled": {
+                "name": "Bluetooth-Proxy"
+            },
+            "rtsp_enabled": {
+                "name": "Videostream aktiviert"
+            }
+        },
+        "camera": {
+            "camera": {
+                "name": "Kamera"
+            }
+        }
+    },
+    "options": {
+        "step": {
+            "init": {
+                "data": {
+                    "ha_url": "Home-Assistant-URL",
+                    "default_dashboard": "Standardpfad des Dashboards"
+                },
+                "data_description": {
+                    "ha_url": "Die URL, über die sich das Gerät mit Home Assistant verbindet. Leer lassen, um die in Home Assistant eingestellte interne Netzwerk-URL zu verwenden.",
+                    "default_dashboard": "Dashboard-Pfad, der an das Gerät gesendet wird, wenn View Assist keinen vorgibt, zum Beispiel lovelace/0. Leer lassen für keinen."
+                }
+            }
+        }
+    },
+    "exceptions": {
+        "no_target_devices": {
+            "message": "Unter den Zielen wurden keine Geräte der View Assist Companion App gefunden"
+        }
+    },
+    "selector": {
+        "event_name": {
+            "options": {
+                "navigate": "Navigieren",
+                "alarm": "Alarm",
+                "toast-message": "Kurzmeldung (Toast)",
+                "refresh": "Aktualisieren",
+                "wake": "Aufwecken",
+                "interrupt": "Unterbrechen",
+                "get-logs": "Protokolle abrufen"
+            }
+        }
+    },
+    "services": {
+        "send_event": {
+            "name": "Ereignis senden",
+            "description": "Sendet ein eigenes Ereignis an die ausgewählten Geräte.",
+            "fields": {
+                "event_name": {
+                    "name": "Name des Ereignisses",
+                    "description": "Das zu sendende Ereignis."
+                },
+                "event_value": {
+                    "name": "Wert des Ereignisses",
+                    "description": "Die Schlüssel/Wert-Paare, die mit dem Ereignis gesendet werden (zum Beispiel path: /view-assist/clock)."
+                }
             }
         }
     }
