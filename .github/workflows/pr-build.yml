@@ -1,0 +1,96 @@
+name: PR build
+
+# Builds the Android app and runs its unit tests and lint on every pull request.
+#
+# This runs code from forks, so it must never have secrets or write access:
+#   - keep the trigger as pull_request, never pull_request_target
+#   - keep permissions read-only and don't reference any secrets
+# There is no path filter on purpose. A required check that is filtered out never reports,
+# which would leave docs and translation PRs unable to merge.
+on:
+  pull_request:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-build-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Build and unit tests
+            tasks: ":app:assembleArmDebug :app:testArmDebugUnitTest"
+          - name: Android lint
+            tasks: ":app:lintArmDebug"
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # 21 is the Gradle daemon version set in gradle/gradle-daemon-jvm.properties
+      - name: Set up JDK
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # Also checks gradle-wrapper.jar against Gradle's published checksums
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+        with:
+          validate-wrappers: true
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+
+      # The Google Services plugin needs this file to exist. These values are dummies, so
+      # Firebase won't work in this build. The real file is only used by release-apk.yml.
+      - name: Create placeholder google-services.json
+        run: |
+          cat > app/google-services.json <<'JSON'
+          {
+            "project_info": {
+              "project_number": "000000000000",
+              "project_id": "vaca-pr-build"
+            },
+            "client": [
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:000000000000:android:0000000000000000",
+                  "android_client_info": { "package_name": "com.msp1974.vacompanion" }
+                },
+                "api_key": [{ "current_key": "placeholder" }]
+              }
+            ],
+            "configuration_version": "1"
+          }
+          JSON
+
+      - name: Run Gradle
+        env:
+          TASKS: ${{ matrix.tasks }}
+        run: |
+          # shellcheck disable=SC2086 # split into separate task names
+          ./gradlew --no-daemon $TASKS
+
+      - name: Upload reports
+        if: failure()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: reports-${{ strategy.job-index }}
+          path: android/app/build/reports/
+          if-no-files-found: ignore
+          retention-days: 7

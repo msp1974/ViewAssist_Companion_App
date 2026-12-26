@@ -1,0 +1,52 @@
+# Files where a bad change could leak the signing key, reach users' devices or expose their
+# Home Assistant login. Read every line of a PR that touches these, whoever sent it.
+# GitHub reads this file from the PR's base branch. The last matching line wins.
+
+# Workflows, templates and this file
+/.github/                                          @msp1974
+/AI_POLICY.md                                      @msp1974
+
+# Build scripts, dependencies and shrinker rules (these run with access to the signing key)
+*.gradle                                           @msp1974
+*.gradle.kts                                       @msp1974
+*.pro                                              @msp1974
+CMakeLists.txt                                     @msp1974
+/android/gradle/                                   @msp1974
+/android/gradlew                                   @msp1974
+/android/gradlew.bat                               @msp1974
+/android/gradle.properties                         @msp1974
+/android/version.properties                        @msp1974
+
+# Binaries and models that can't be reviewed by reading
+*.jar                                              @msp1974
+*.aar                                              @msp1974
+*.so                                               @msp1974
+*.tflite                                           @msp1974
+*.onnx                                             @msp1974
+
+# Permissions, sign-in and certificate handling
+AndroidManifest.xml                                @msp1974
+/android/app/src/main/res/xml/                     @msp1974
+/android/app/src/main/java/com/msp1974/vacompanion/VACAApplication.kt        @msp1974
+/android/app/src/main/java/com/msp1974/vacompanion/device/authentication/    @msp1974
+
+# WebView and its JavaScript bridge
+/android/app/src/main/java/com/msp1974/vacompanion/jsinterface/              @msp1974
+/android/app/src/main/java/com/msp1974/vacompanion/utils/CustomWebView*.kt   @msp1974
+
+# App updates and downloaded files
+/android/app/src/main/java/com/msp1974/vacompanion/utils/Updater.kt              @msp1974
+/android/app/src/main/java/com/msp1974/vacompanion/utils/CustomFileDownloader.kt @msp1974
+/custom_components/vaca/apk_updater.py             @msp1974
+/custom_components/vaca/custom.py                  @msp1974
+/custom_components/vaca/http.py                    @msp1974
+
+# Integration dependencies and distribution
+/custom_components/vaca/manifest.json              @msp1974
+/hacs.json                                         @msp1974
+
+# Instructions that AI tools follow when working in this repo
+CLAUDE.md                                          @msp1974
+AGENTS.md                                          @msp1974
+.claude/                                           @msp1974
+.mcp.json                                          @msp1974
