@@ -19,6 +19,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.StrictMode
 import android.provider.Settings
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ViewGroup
 import android.widget.Toast
@@ -47,6 +48,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import com.msp1974.vacompanion.broadcasts.BroadcastSender
+import com.msp1974.vacompanion.device.MicMuteButton
 import com.msp1974.vacompanion.device.DeviceManager
 import com.msp1974.vacompanion.device.ScreenOnMode
 import com.msp1974.vacompanion.device.ScreenUtils
@@ -593,6 +595,18 @@ class MainActivity : AppCompatActivity(), EventListener, ComponentCallbacks2 {
             config.screenSaver = false
         }
         return super.dispatchTouchEvent(ev)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (MicMuteButton.matches(event.keyCode, event.scanCode)) {
+            if (MicMuteButton.isPress(event.action, event.repeatCount)) {
+                val muted = !config.isMuted
+                Timber.i("Microphone mute button pressed, muted: $muted")
+                viewModel.onToggleMute(muted)
+            }
+            return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     private fun terminateApp() {

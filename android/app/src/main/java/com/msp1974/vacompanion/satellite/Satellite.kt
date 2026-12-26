@@ -750,6 +750,8 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
     fun muteMicrophone(muted: Boolean) {
         runCatching {
             wakeWordHandler?.engine?.setMuted(muted)
+            // A command being spoken has its own microphone subscription, so stop that as well.
+            if (muted) audioPipeline?.takeIf { it.isListening }?.stop()
         }.onFailure { e ->
             Timber.e(e, "Error setting wake word engine muted=$muted")
         }
