@@ -44,13 +44,13 @@
                 "name": "Aktualisieren"
             },
             "screen_wake": {
-                "name": "Bildschirm aufwecken"
+                "name": "Bildschirm aktivieren"
             },
             "screen_sleep": {
                 "name": "Bildschirm in Ruhezustand"
             },
             "wake": {
-                "name": "Aufwecken"
+                "name": "Aktivieren"
             },
             "interrupt": {
                 "name": "Unterbrechen"
@@ -369,7 +369,7 @@
                 "alarm": "Alarm",
                 "toast-message": "Kurzmeldung (Toast)",
                 "refresh": "Aktualisieren",
-                "wake": "Aufwecken",
+                "wake": "Aktivieren",
                 "interrupt": "Unterbrechen",
                 "get-logs": "Protokolle abrufen"
             }
