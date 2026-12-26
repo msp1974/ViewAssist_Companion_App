@@ -12,6 +12,7 @@ import android.media.AudioManager
 import android.os.BatteryManager
 import android.os.Build
 import com.msp1974.vacompanion.audio.AudioInRouter
+import com.msp1974.vacompanion.audio.addressOrBlank
 import com.msp1974.vacompanion.device.camera.CameraSelector
 import com.msp1974.vacompanion.utils.Helpers
 import timber.log.Timber
@@ -168,7 +169,7 @@ class DeviceHardware(
         type = type,
         typeName = AudioInRouter.getDeviceTypeName(type),
         productName = productName?.toString() ?: "Unknown",
-        address = address,
+        address = addressOrBlank,
     )
 
     fun getProximitySensorType(): String {

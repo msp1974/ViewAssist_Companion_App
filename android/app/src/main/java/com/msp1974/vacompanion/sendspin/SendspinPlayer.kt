@@ -497,6 +497,8 @@ class SendspinPlayer(
 
     private fun duckLevel(): Float = (config.duckingVolume / 50f).coerceIn(0f, 1f)
 
+    // VoicePlayerService is @UnstableApi (media3), so using it needs an opt-in.
+    @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
     private fun voiceHoldsFocus(): Boolean = VoicePlayerService.sInstance?.hasAudioFocus == true
 
     private fun duck() {

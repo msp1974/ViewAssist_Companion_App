@@ -5,6 +5,7 @@ import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import com.msp1974.vacompanion.audio.AudioInRouter
+import com.msp1974.vacompanion.audio.addressOrBlank
 import kotlinx.coroutines.launch
 
 class MicInputSensor(private val context: Context) : Sensor {
@@ -51,7 +52,7 @@ class MicInputSensor(private val context: Context) : Sensor {
         val inputNames = filteredDevices.map { device ->
             // The address ("bottom", "back") is what tells apart devices of one type, such as
             // a tablet's two built-in mics, which would otherwise collapse into one entry.
-            val address = if (device.type == AudioDeviceInfo.TYPE_BUILTIN_MIC && device.address.isNotBlank()) " - ${device.address}" else ""
+            val address = if (device.type == AudioDeviceInfo.TYPE_BUILTIN_MIC && device.addressOrBlank.isNotBlank()) " - ${device.addressOrBlank}" else ""
             "${device.productName} (${AudioInRouter.getDeviceTypeName(device.type)})$address"
         }.distinct()
 

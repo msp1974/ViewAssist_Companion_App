@@ -19,9 +19,12 @@
 
     <!--Bluetooth proxy: BLE scanning. No neverForLocation flag, as that would hide beacons from
         the scan results Home Assistant expects. Without that flag the Bluetooth stack also
-        requires ACCESS_FINE_LOCATION on Android 12+, as well as on earlier versions.-->
+        requires ACCESS_FINE_LOCATION on Android 12+, as well as on earlier versions. Android 12+
+        also requires ACCESS_COARSE_LOCATION to be declared with it, so the user can grant
+        approximate location only.-->
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />

@@ -31,10 +31,10 @@ android {
 
     if (versionPropsFile.canRead()) {
         val versionProps = Properties()
-        versionProps.load(FileInputStream(versionPropsFile))
+        FileInputStream(versionPropsFile).use { versionProps.load(it) }
         code = versionProps["VERSION_CODE"].toString().toInt() + 1
         versionProps["VERSION_CODE"] = code.toString()
-        versionProps.store(versionPropsFile.writer(), null)
+        versionPropsFile.writer().use { versionProps.store(it, null) }
     } else {
         throw GradleException("Could not read version.properties!")
     }

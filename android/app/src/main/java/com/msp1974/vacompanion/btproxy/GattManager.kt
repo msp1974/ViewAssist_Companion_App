@@ -8,6 +8,7 @@ import android.bluetooth.BluetoothGattCallback
 import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothProfile
+import android.bluetooth.BluetoothStatusCodes
 import android.content.Context
 import android.os.Build
 import android.os.Handler
@@ -333,7 +334,7 @@ class GattManager(
                 val g = gatt
                 if (g == null) false
                 else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    g.writeCharacteristic(c, data, writeType) == 0 // BluetoothStatusCodes.SUCCESS
+                    g.writeCharacteristic(c, data, writeType) == BluetoothStatusCodes.SUCCESS
                 } else {
                     @Suppress("DEPRECATION")
                     c.writeType = writeType
@@ -358,7 +359,7 @@ class GattManager(
         private fun writeDescriptorNow(d: BluetoothGattDescriptor, data: ByteArray): Boolean {
             val g = gatt ?: return false
             return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                g.writeDescriptor(d, data) == 0
+                g.writeDescriptor(d, data) == BluetoothStatusCodes.SUCCESS
             } else {
                 @Suppress("DEPRECATION")
                 d.value = data

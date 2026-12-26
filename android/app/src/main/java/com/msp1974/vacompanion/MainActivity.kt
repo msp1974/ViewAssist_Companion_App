@@ -824,7 +824,7 @@ class MainActivity : AppCompatActivity(), EventListener, ComponentCallbacks2 {
             Manifest.permission.BLUETOOTH_CONNECT,
             Manifest.permission.BLUETOOTH_SCAN,
             Manifest.permission.ACCESS_FINE_LOCATION -> {
-                permissions.requestPermission(permission) { granted ->
+                val onResult = { granted: Boolean ->
                     updatePermissionStatus()
                     if (granted) {
                         BroadcastSender.sendBroadcast(this, BroadcastSender.PERMISSION_GRANTED, permission)
@@ -836,6 +836,15 @@ class MainActivity : AppCompatActivity(), EventListener, ComponentCallbacks2 {
                             config.eventBroadcaster.notifyEvent(Event("recordAudioPermissionGranted", "", ""))
                         }
                     }
+                }
+                if (permission == Manifest.permission.ACCESS_FINE_LOCATION) {
+                    // Android 12+ ignores a request for precise location unless approximate
+                    // location is requested with it (the user then chooses which to grant).
+                    permissions.requestPermissions(
+                        listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+                    ) { results -> onResult(results[Manifest.permission.ACCESS_FINE_LOCATION] == true) }
+                } else {
+                    permissions.requestPermission(permission, onResult)
                 }
             }
             "WRITE_SETTINGS" -> {
