@@ -26,15 +26,26 @@ android {
         version = release(37) {minorApiLevel = 2}
     }
 
+    // versionCode: version.properties holds the baseline, committed and changed only when a release
+    // is cut, so builds never modify a tracked file. The running counter for local builds is in
+    // .version-counter (git-ignored), so discarding changes, rebasing or switching branches can't
+    // lower it, which would make a device refuse the install as a downgrade. The code is the larger
+    // of the two plus one. It only moves up for a build that makes an APK or bundle; syncing,
+    // lint and unit tests reuse the current number.
     val versionPropsFile = file("../version.properties")
-    var code = 0
-
+    val versionCounterFile = file("../.version-counter")
+    val code: Int
     if (versionPropsFile.canRead()) {
         val versionProps = Properties()
         FileInputStream(versionPropsFile).use { versionProps.load(it) }
-        code = versionProps["VERSION_CODE"].toString().toInt() + 1
-        versionProps["VERSION_CODE"] = code.toString()
-        versionPropsFile.writer().use { versionProps.store(it, null) }
+        val baseline = versionProps["VERSION_CODE"].toString().trim().toInt()
+        val counter = versionCounterFile.takeIf { it.canRead() }?.readText()?.trim()?.toIntOrNull() ?: 0
+        val current = maxOf(baseline, counter)
+        val makesPackage = gradle.startParameter.taskNames.any { task ->
+            listOf("assemble", "install", "bundle", "package").any { task.contains(it, ignoreCase = true) }
+        }
+        code = if (makesPackage) current + 1 else current
+        if (makesPackage) versionCounterFile.writeText(code.toString())
     } else {
         throw GradleException("Could not read version.properties!")
     }

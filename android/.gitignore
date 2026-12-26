@@ -107,3 +107,6 @@ keystore.properties
 *.pepk
 *.p12
 /.claude/scheduled_tasks.lock
+
+# Local build counter for versionCode (see app/build.gradle.kts)
+.version-counter
