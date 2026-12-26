@@ -97,7 +97,7 @@
                 "name": "Lautstärkeabsenkung"
             },
             "wake_word_threshold": {
-                "name": "Weckwort-Schwellenwert"
+                "name": "Aktivierungswort-Schwellenwert"
             },
             "zoom_level": {
                 "name": "Zoomstufe"
@@ -147,10 +147,10 @@
                 }
             },
             "wake_word": {
-                "name": "Weckwort"
+                "name": "Aktivierungswort"
             },
             "wake_word_2": {
-                "name": "Weckwort 2"
+                "name": "Aktivierungswort 2"
             },
             "sendspin_preferred_server": {
                 "name": "Sendspin-Server für Music Assistant"
@@ -162,7 +162,7 @@
                 "name": "Audioausgang"
             },
             "wake_word_sound": {
-                "name": "Weckwort-Ton",
+                "name": "Aktivierungswort-Ton",
                 "state": {
                     "none": "Kein",
                     "havpe": "Home Assistant",
@@ -172,7 +172,7 @@
                 }
             },
             "wake_word_sound_2": {
-                "name": "Weckwort-Ton 2",
+                "name": "Aktivierungswort-Ton 2",
                 "state": {
                     "none": "Kein",
                     "havpe": "Home Assistant",
@@ -205,7 +205,7 @@
                 }
             },
             "wake_word_engine": {
-                "name": "Weckwort-Engine",
+                "name": "Aktivierungswort-Engine",
                 "state": {
                     "openwakeword": "OpenWakeWord(onnx)",
                     "openwakeword_rt": "OpenWakeWord(tflite)",
@@ -298,7 +298,7 @@
                 "name": "Alarm"
             },
             "screen_on_wake_word": {
-                "name": "Bildschirm an bei Weckwort"
+                "name": "Bildschirm an bei Aktivierungswort"
             },
             "screen_on_bump": {
                 "name": "Bildschirm an bei Berührung"
