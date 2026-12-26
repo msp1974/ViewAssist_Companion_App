@@ -82,10 +82,13 @@ class CustomWebViewClient(val viewModel: VAViewModel): WebViewClientCompat()  {
         try {
             val haBase = haBaseUrl()
             val action = classifyUrl(url, haBase, loginInProgress)
+            // The query can hold an auth code or state, so only the host and path are logged.
+            Timber.d("URL requested: ${url.substringBefore('?').substringBefore('#')} -> $action (login in progress: $loginInProgress)")
             if (action == UrlAction.LOAD_IN_WEBVIEW) {
                 if (isHaLoginPage(url, haBase)) loginInProgress = true
                 return false
             }
+            if (action == UrlAction.IGNORE) return true
 
             val pm: PackageManager = config.context.packageManager
             val activityContext = config.context.takeIf { it is Application || it is Activity } ?: return false
@@ -117,7 +120,7 @@ class CustomWebViewClient(val viewModel: VAViewModel): WebViewClientCompat()  {
                     browserIntent.flags = Intent.FLAG_ACTIVITY_NEW_TASK
                     activityContext.startActivity(browserIntent)
                 }
-                UrlAction.LOAD_IN_WEBVIEW -> Unit
+                UrlAction.LOAD_IN_WEBVIEW, UrlAction.IGNORE -> Unit
             }
         } catch (e: Exception) {
             Timber.e(e, "Unable to override the URL")

@@ -59,6 +59,18 @@ class WebViewUrlPolicyTest {
         assertEquals(UrlAction.LOAD_IN_WEBVIEW, act("https://evil.test/vaca.homeassistant/?code=x", login = true))
     }
 
+    @Test
+    fun dashboardNavigatingToItselfIsCancelled() {
+        // View Assist (and others) navigate to their own address from script. Loading these
+        // reloaded the page every few seconds, so they are cancelled as they always were.
+        assertEquals(UrlAction.IGNORE, act("$ha/view-assist/clock2"))
+        assertEquals(UrlAction.IGNORE, act("$ha/lovelace/0?external_auth=1"))
+        assertEquals(UrlAction.IGNORE, act("$ha/"))
+        assertEquals(UrlAction.IGNORE, act("$ha/view-assist/clock2", login = true))
+        assertEquals(UrlAction.IGNORE, act("$ha/authx"))
+        assertEquals(UrlAction.IGNORE, act("http://192.168.200.56:8123/view-assist/clock2", base = "http://192.168.200.56:8123"))
+    }
+
     // ---- other sites --------------------------------------------------------------------------
 
     @Test

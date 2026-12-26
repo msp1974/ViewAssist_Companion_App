@@ -17,8 +17,12 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
  *   /auth/authorize?...&skip_oidc_redirect=true                            (Home Assistant)
  *   http(s)://vaca.homeassistant/?code=..                                   (ours: capture it)
  *
- * so same-origin pages must load, the provider's pages must load while a login is under way, and
- * only a redirect to the app's own client id is an auth code to exchange.
+ * so Home Assistant's /auth/ pages must load, the provider's pages must load while a login is
+ * under way, and only a redirect to the app's own client id is an auth code to exchange.
+ *
+ * Any other same-origin navigation is cancelled, as it always was. Dashboards navigate to their own
+ * address from script (View Assist does, every few seconds); letting those load reloads the page
+ * over and over, and the page asks for a token each time.
  */
 
 enum class UrlAction {
@@ -27,6 +31,9 @@ enum class UrlAction {
 
     /** Let the WebView load it. */
     LOAD_IN_WEBVIEW,
+
+    /** Cancel it and do nothing: a Home Assistant page navigating to its own address. */
+    IGNORE,
 
     /** `app://<package>`: start that app. */
     LAUNCH_APP,
@@ -56,7 +63,9 @@ fun classifyUrl(url: String, haBaseUrl: String, loginInProgress: Boolean): UrlAc
     if (parsed.host.equals(IAuthenticationService.CLIENT_ID, ignoreCase = true)) {
         return UrlAction.CAPTURE_AUTH_CODE
     }
-    if (isSameOrigin(parsed, haBaseUrl)) return UrlAction.LOAD_IN_WEBVIEW
+    if (isSameOrigin(parsed, haBaseUrl)) {
+        return if (isAuthPath(parsed)) UrlAction.LOAD_IN_WEBVIEW else UrlAction.IGNORE
+    }
     if (loginInProgress) return UrlAction.LOAD_IN_WEBVIEW
     return UrlAction.OPEN_EXTERNALLY
 }
@@ -85,6 +94,8 @@ fun isHaLoginPage(url: String?, haBaseUrl: String): Boolean {
 /** Any Home Assistant page under /auth/ (login, authorize, the OIDC pages). */
 fun isHaAuthPage(url: String?, haBaseUrl: String): Boolean {
     val parsed = url?.toHttpUrlOrNull() ?: return false
-    return isSameOrigin(parsed, haBaseUrl) &&
-        (parsed.encodedPath == "/auth" || parsed.encodedPath.startsWith("/auth/"))
+    return isSameOrigin(parsed, haBaseUrl) && isAuthPath(parsed)
 }
+
+private fun isAuthPath(url: HttpUrl) =
+    url.encodedPath == "/auth" || url.encodedPath.startsWith("/auth/")
