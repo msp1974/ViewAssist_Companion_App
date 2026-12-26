@@ -185,32 +185,53 @@ class CustomWebView @JvmOverloads constructor(
 
 
     val externalAuthCallback = object : ExternalAuthCallback {
+        // These arrive on the JavaBridge thread, so the page is checked on the main thread. The
+        // externalApp interface is on every page this WebView shows, including the identity
+        // provider's during an OIDC login: only Home Assistant's own pages may use it.
         override fun onRequestExternalAuth(view: WebView, payload: String) {
-            if (deviceManager.networkStatus.value.status == NetworkStatus.Available) {
-                val json = Json { ignoreUnknownKeys = true }
-                val payloadJson = json.parseToJsonElement(payload).jsonObject
-                val forceRefresh = payloadJson["force"]?.jsonPrimitive?.boolean ?: false
-                scope.launch {
-                    requestAuthorisation(forceRefresh, view)
+            post {
+                if (!isShowingHomeAssistant()) {
+                    Timber.w("Ignored an external auth request from a page that is not Home Assistant: ${view.url?.substringBefore('?')}")
+                    return@post
                 }
-            } else {
-                Timber.w("Requested authentication with HA while network was unavailable")
-                reAuthRequired = true
+                if (deviceManager.networkStatus.value.status == NetworkStatus.Available) {
+                    val json = Json { ignoreUnknownKeys = true }
+                    val payloadJson = json.parseToJsonElement(payload).jsonObject
+                    val forceRefresh = payloadJson["force"]?.jsonPrimitive?.boolean ?: false
+                    scope.launch {
+                        requestAuthorisation(forceRefresh, view)
+                    }
+                } else {
+                    Timber.w("Requested authentication with HA while network was unavailable")
+                    reAuthRequired = true
+                }
             }
         }
         override fun onRequestRevokeExternalAuth(view: WebView) {
-            if (deviceManager.networkStatus.value.status == NetworkStatus.Available) {
-                scope.launch {
-                    safeRevokeSession()
+            post {
+                if (!isShowingHomeAssistant()) {
+                    Timber.w("Ignored an external auth revoke from a page that is not Home Assistant: ${view.url?.substringBefore('?')}")
+                    return@post
                 }
-            } else {
-                Timber.w("Requested authentication revoke when network unavailable")
+                if (deviceManager.networkStatus.value.status == NetworkStatus.Available) {
+                    scope.launch {
+                        safeRevokeSession()
+                    }
+                } else {
+                    Timber.w("Requested authentication revoke when network unavailable")
+                }
             }
         }
 
     }
 
     private fun callAuthJS(view: WebView, success: Boolean) {
+        // The access token goes to Home Assistant's own pages only, never to whatever else is
+        // showing (the identity provider's login page, say).
+        if (!isSameOrigin(view.url, deviceManager.authenticationManager.getBaseUrl().toString())) {
+            Timber.w("Not giving the access token to a page that is not Home Assistant: ${view.url?.substringBefore('?')}")
+            return
+        }
         val script = if (success) {
             val tokenExpiry = ((config.tokenExpiry - System.currentTimeMillis()) / 1000).toInt().coerceAtLeast(0)
             "window.externalAuthSetToken(true, {\n" +
@@ -362,15 +383,8 @@ class CustomWebView @JvmOverloads constructor(
     }
 
     // True if the page currently in the WebView is served by the configured HA server.
-    private fun isShowingHomeAssistant(): Boolean {
-        val current = url?.toUri() ?: return false
-        val ha = deviceManager.authenticationManager.getBaseUrl()
-        val haPort = if (ha.port != -1) ha.port else ha.defaultPort
-        val currentPort = if (current.port != -1) current.port else if (current.scheme == "https") 443 else 80
-        return current.scheme == ha.protocol &&
-            current.host.equals(ha.host, ignoreCase = true) &&
-            currentPort == haPort
-    }
+    private fun isShowingHomeAssistant(): Boolean =
+        isSameOrigin(url, deviceManager.authenticationManager.getBaseUrl().toString())
 
     companion object {
         fun getView(context: Context): CustomWebView {

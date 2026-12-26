@@ -20,11 +20,10 @@ import com.msp1974.vacompanion.broadcasts.BroadcastSender
 import com.msp1974.vacompanion.settings.PageLoadingStage
 import com.msp1974.vacompanion.ui.VAViewModel
 import timber.log.Timber
-import java.net.URL
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import androidx.core.net.toUri
 import androidx.lifecycle.viewModelScope
 import com.msp1974.vacompanion.device.authentication.AuthenticationException
-import com.msp1974.vacompanion.device.authentication.IAuthenticationService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -38,7 +37,6 @@ class CustomWebViewClient(val viewModel: VAViewModel): WebViewClientCompat()  {
     companion object {
 
         private const val APP_PREFIX = "app://"
-        private const val INTENT_PREFIX = "intent:"
         private const val ERROR_URL = "file:///android_asset/web/error.html"
     }
 
@@ -62,101 +60,127 @@ class CustomWebViewClient(val viewModel: VAViewModel): WebViewClientCompat()  {
         return true
     }
 
+    // True from when a Home Assistant login page starts loading until the login finishes (the
+    // app's auth code is captured, or Home Assistant itself loads). While it is set, the identity
+    // provider's pages load in this WebView: its state cookie is here, and there may be no other
+    // browser on the device.
+    @Volatile
+    private var loginInProgress = false
+
+    // Blank if the configured address can't be parsed, which matches no page.
+    private fun haBaseUrl(): String =
+        try {
+            viewModel.deviceManager.authenticationManager.getBaseUrl().toString()
+        } catch (_: Exception) {
+            ""
+        }
+
+    // Returning true cancels the navigation; false lets the WebView carry on with it. (Calling
+    // view.loadUrl(url) instead would restart it and lose the redirect/POST context.)
     @Deprecated("Deprecated in Java")
     override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
-        url.let {
-            try {
-                val pm: PackageManager = config.context.packageManager
-                val activityContext = config.context.takeIf { it is Application || it is Activity } ?: return false
+        try {
+            val haBase = haBaseUrl()
+            val action = classifyUrl(url, haBase, loginInProgress)
+            // The query can hold an auth code or state, so only the host and path are logged.
+            Timber.d("URL requested: ${url.substringBefore('?').substringBefore('#')} -> $action (login in progress: $loginInProgress)")
+            if (action == UrlAction.LOAD_IN_WEBVIEW) {
+                if (isHaLoginPage(url, haBase)) loginInProgress = true
+                return false
+            }
+            if (action == UrlAction.IGNORE) return true
 
-                // If the url is our client id then capture the auth code and get an access token
-                if (it.contains(IAuthenticationService.CLIENT_ID)) {
-                    val authCode = url.toUri().getQueryParameter("code") ?: ""
-                    if (authCode != "") {
-                        // Get access token using auth token
-                        viewModel.viewModelScope.launch {
-                            try {
-                                viewModel.deviceManager.authenticationManager.getAccessToken(
-                                    authCode
-                                )
-                                withContext(Dispatchers.Main) {
-                                    if (config.accessToken != "") {
-                                        setPageLoadingState(PageLoadingStage.AUTHORISED)
-                                        view.loadUrl(viewModel.deviceManager.authenticationManager.getHAUrl())
-                                    } else {
-                                        view.loadUrl(viewModel.deviceManager.authenticationManager.getExternalAuthUrl())
-                                    }
-                                }
-                            } catch (e: AuthenticationException) {
-                                Timber.e("Failed to get access token: $e")
-                                BroadcastSender.sendBroadcast(
-                                    config.context,
-                                    BroadcastSender.TOAST_MESSAGE,
-                                    "Error: Unable to authenticate with HomeAssistant - ${e.message}"
-                                )
-                            }
-                        }
-                    }
-                } else if (it.startsWith(APP_PREFIX)) {
+            val pm: PackageManager = config.context.packageManager
+            val activityContext = config.context.takeIf { it is Application || it is Activity } ?: return false
+            when (action) {
+                UrlAction.CAPTURE_AUTH_CODE -> captureAuthCode(view, url)
+                UrlAction.LAUNCH_APP -> {
                     Timber.d("Launching the app")
-                    val intent = pm.getLaunchIntentForPackage(
-                        it.substringAfter(APP_PREFIX),
-                    )
+                    val intent = pm.getLaunchIntentForPackage(url.substring(APP_PREFIX.length))
                     if (intent != null) {
                         intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK
                         activityContext.startActivity(intent)
                     } else {
                         Timber.w("No intent to launch app found")
                     }
-                    return true
-                } else if (it.startsWith(INTENT_PREFIX)) {
+                }
+                UrlAction.LAUNCH_INTENT -> {
                     Timber.d("Launching the intent")
-                    val intent =
-                        Intent.parseUri(it, Intent.URI_INTENT_SCHEME)
-                    val intentPackage = intent.`package`?.let { it1 ->
-                        pm.getLaunchIntentForPackage(
-                            it1,
-                        )
-                    }
+                    val intent = Intent.parseUri(url, Intent.URI_INTENT_SCHEME)
+                    val intentPackage = intent.`package`?.let { pm.getLaunchIntentForPackage(it) }
                     if (intentPackage == null && !intent.`package`.isNullOrEmpty()) {
                         Timber.w("No app found for intent prefix")
                     } else {
                         activityContext.startActivity(intent)
                     }
-                    return true
-                } else if (!it.startsWith(viewModel.deviceManager.authenticationManager.getBaseUrl().toString(), ignoreCase = true)) {
+                }
+                UrlAction.OPEN_EXTERNALLY -> {
                     Timber.d("Launching browser")
-                    val browserIntent = Intent(Intent.ACTION_VIEW, it.toUri())
+                    val browserIntent = Intent(Intent.ACTION_VIEW, url.toUri())
                     browserIntent.flags = Intent.FLAG_ACTIVITY_NEW_TASK
                     activityContext.startActivity(browserIntent)
-                    return true
-                } else {
-                    // Do nothing.
                 }
-            } catch (e: Exception) {
-                Timber.e(e, "Unable to override the URL")
+                UrlAction.LOAD_IN_WEBVIEW, UrlAction.IGNORE -> Unit
             }
+        } catch (e: Exception) {
+            Timber.e(e, "Unable to override the URL")
         }
         return true
+    }
+
+    // The redirect back to the app's client id carries the auth code: exchange it for a token.
+    private fun captureAuthCode(view: WebView, url: String) {
+        val authCode = url.toUri().getQueryParameter("code") ?: ""
+        if (authCode == "") return
+        loginInProgress = false
+        // Get access token using auth token
+        viewModel.viewModelScope.launch {
+            try {
+                viewModel.deviceManager.authenticationManager.getAccessToken(authCode)
+                withContext(Dispatchers.Main) {
+                    if (config.accessToken != "") {
+                        setPageLoadingState(PageLoadingStage.AUTHORISED)
+                        view.loadUrl(viewModel.deviceManager.authenticationManager.getHAUrl())
+                    } else {
+                        view.loadUrl(viewModel.deviceManager.authenticationManager.getExternalAuthUrl())
+                    }
+                }
+            } catch (e: AuthenticationException) {
+                // Not retried by reloading the login page: with a session still open at the
+                // identity provider that would sign in again and fail again, forever.
+                Timber.e("Failed to get access token: $e")
+                BroadcastSender.sendBroadcast(
+                    config.context,
+                    BroadcastSender.TOAST_MESSAGE,
+                    "Error: Unable to authenticate with HomeAssistant - ${e.message}"
+                )
+            }
+        }
     }
 
     override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
         if (url != ERROR_URL) {
             setPageLoadingState(PageLoadingStage.STARTED)
         }
+        // Also set here, not only in shouldOverrideUrlLoading: loadUrl() and the login page's own
+        // navigation don't go through it. The provider's pages leave it alone; Home Assistant
+        // loading anywhere outside /auth/ means the login is over.
+        val haBase = haBaseUrl()
+        if (isHaLoginPage(url, haBase)) {
+            loginInProgress = true
+        } else if (isSameOrigin(url, haBase) && !isHaAuthPage(url, haBase)) {
+            loginInProgress = false
+        }
         super.onPageStarted(view, url, favicon)
     }
 
     override fun onPageFinished(view: WebView?, url: String?) {
-        val haBaseUrl = viewModel.deviceManager.authenticationManager
-            .getBaseUrl()
-            .toString()
-            .removeSuffix("/")
+        val haBase = haBaseUrl()
         if (
             view is CustomWebView &&
             !url.isNullOrBlank() &&
-            url.startsWith(haBaseUrl, ignoreCase = true) &&
-            !url.contains("/auth/authorize") &&
+            isSameOrigin(url, haBase) &&
+            !isHaAuthPage(url, haBase) &&
             config.accessToken.isNotBlank() &&
             config.refreshToken.isNotBlank()
         ) {
@@ -241,7 +265,10 @@ class CustomWebViewClient(val viewModel: VAViewModel): WebViewClientCompat()  {
         url: String,
         isReload: Boolean,
     ) {
-        config.currentPath = URL(url).path
+        // Only Home Assistant's own pages: not the identity provider's, and about:blank has no path.
+        if (isSameOrigin(url, haBaseUrl())) {
+            url.toHttpUrlOrNull()?.let { config.currentPath = it.encodedPath }
+        }
     }
 
 }
