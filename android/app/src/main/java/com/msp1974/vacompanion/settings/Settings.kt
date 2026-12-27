@@ -17,6 +17,7 @@ import com.msp1974.vacompanion.data.AvailableWakeSound
 import com.msp1974.vacompanion.sendspin.SeenServer
 import com.msp1974.vacompanion.sendspin.SeenServers
 import com.msp1974.vacompanion.utils.Event
+import timber.log.Timber
 import com.msp1974.vacompanion.utils.EventNotifier
 import com.msp1974.vacompanion.utils.FirebaseManager
 import com.msp1974.vacompanion.utils.Helpers.Companion.round
@@ -672,6 +673,9 @@ class APPConfig @Inject constructor(val context: Context) {
             if (old != value) eventBroadcaster.notifyEvent(Event("cameraMirror", old, value))
         }
 
+    // False until the first settings from Home Assistant since the app started have been applied.
+    private var startSettingsApplied = false
+
     fun processSettings(settingString: String) {
         val settings = Json.parseToJsonElement(settingString).jsonObject
 
@@ -726,7 +730,16 @@ class APPConfig @Inject constructor(val context: Context) {
         settings["activity_timeout"]?.jsonPrimitive?.intOrNull?.let { activityTimeout = it.coerceAtLeast(0) }
         settings["screen_saver_keeps_webview"]?.jsonPrimitive?.booleanOrNull?.let { screenSaverKeepsWebView = it }
         settings["screen_saver_on_inactive"]?.jsonPrimitive?.booleanOrNull?.let { screenSaverOnInactive = it }
-        settings["screen_saver"]?.jsonPrimitive?.booleanOrNull?.let { screenSaver = it }
+        settings["screen_saver"]?.jsonPrimitive?.booleanOrNull?.let { saver ->
+            if (!startSettingsApplied && saver && !screenSaver) {
+                // The app has just started, which is activity: a screen saver left on in Home
+                // Assistant (from before the app closed) stays off. Tell HA so its switch follows.
+                Timber.i("App started: not turning the screen saver back on")
+                eventBroadcaster.notifyEvent(Event("screenSaver", true, false))
+            } else {
+                screenSaver = saver
+            }
+        }
         settings["screen_saver_disable_on_touch"]?.jsonPrimitive?.booleanOrNull?.let { screenSaverDisableOnTouch = it }
         settings["screen_orientation_mode"]?.jsonPrimitive?.contentOrNull?.let { screenOrientationMode = it }
         settings["continue_conversation"]?.jsonPrimitive?.booleanOrNull?.let { continueConversation = it }
@@ -754,6 +767,7 @@ class APPConfig @Inject constructor(val context: Context) {
         settings["camera_mirror"]?.jsonPrimitive?.booleanOrNull?.let { cameraMirror = it }
         settings["show_status_bar"]?.jsonPrimitive?.booleanOrNull?.let { showStatusBar = it }
 
+        startSettingsApplied = true
         initSettings = true
         firebase.addToCrashLog("Settings update")
     }
