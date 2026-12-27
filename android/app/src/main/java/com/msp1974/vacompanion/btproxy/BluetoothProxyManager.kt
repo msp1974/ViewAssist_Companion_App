@@ -15,6 +15,7 @@ import com.msp1974.vacompanion.broadcasts.BroadcastSender
 import com.msp1974.vacompanion.device.DeviceManager
 import com.msp1974.vacompanion.utils.Event
 import com.msp1974.vacompanion.utils.EventListener
+import com.msp1974.vacompanion.utils.isLocationAccessAllowedNow
 import com.msp1974.vacompanion.utils.isSystemLocationEnabled
 import timber.log.Timber
 import java.security.MessageDigest
@@ -106,7 +107,7 @@ class BluetoothProxyManager(
 
         // Everything the server calls back into must exist before it accepts its first client.
         gatt = GattManager(context, adapter, newServer)
-        scanner = object : BleScanner(adapter, { isSystemLocationEnabled(context) }) {
+        scanner = object : BleScanner(adapter, { isSystemLocationEnabled(context) }, { isLocationAccessAllowedNow(context) }) {
             override fun onAdvertisements(ads: List<BleAdvertisement>) {
                 newServer.sendAdvertisements(ads)
             }

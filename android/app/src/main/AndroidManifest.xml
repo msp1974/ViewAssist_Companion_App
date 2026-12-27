@@ -47,6 +47,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <!--Bluetooth proxy: keeps location access while the screen is off, which BLE scans need-->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
 
     <!--Allow query packages, needed for starting apps/intents -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
@@ -103,7 +105,7 @@
         <!--Service-->
         <service
             android:name=".service.VAForegroundService"
-            android:foregroundServiceType="microphone|mediaPlayback|camera"
+            android:foregroundServiceType="microphone|mediaPlayback|camera|location"
             android:exported="false" />
         <service android:name=".players.MusicPlayerService" />
         <service android:name=".players.AlarmService" />

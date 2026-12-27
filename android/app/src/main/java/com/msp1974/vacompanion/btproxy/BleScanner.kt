@@ -21,11 +21,14 @@ import timber.log.Timber
  * Bluetooth stack logs "Cannot start unfiltered scan in location-off"), so the scan is not started
  * until Location is on: that is reported through [onLocationStateChanged] and re-checked every
  * [LOCATION_RECHECK_MS], rather than restarting a scan that can never see anything.
+ *
+ * Android also cuts back a scan that has run too long, so it is renewed every [REFRESH_MS].
  */
 @SuppressLint("MissingPermission")
 abstract class BleScanner(
     private val adapter: BluetoothAdapter?,
     private val isLocationEnabled: () -> Boolean,
+    private val isLocationAccessAllowed: () -> Boolean,
 ) {
 
     private val thread = HandlerThread("btproxy-scan").apply { start() }
@@ -130,13 +133,13 @@ abstract class BleScanner(
             }
         }
         try {
-            // Android suspends scans without a filter list while the screen is off. An
-            // explicit match-all filter keeps scanning without excluding any beacons.
-            scanner.startScan(listOf(ScanFilter.Builder().build()), settings, cb)
+            scanner.startScan(SCAN_FILTERS, settings, cb)
             callback = cb
             lastWatchdogCount = receivedCount
             handler.removeCallbacks(watchdog)
             handler.postDelayed(watchdog, WATCHDOG_MS)
+            handler.removeCallbacks(refresh)
+            handler.postDelayed(refresh, REFRESH_MS)
             setState(ScannerState.RUNNING)
             Timber.d("Bluetooth proxy: scanning started (active=$active)")
         } catch (e: Exception) {
@@ -170,6 +173,7 @@ abstract class BleScanner(
         }
         callback = null
         handler.removeCallbacks(watchdog)
+        handler.removeCallbacks(refresh)
         handler.removeCallbacks(flushRunnable)
         flushScheduled = false
         pending.clear()
@@ -224,6 +228,22 @@ abstract class BleScanner(
         }
     }
 
+    // Renews the scan before Android's time limit stops or slows it. Location access is only
+    // checked when a scan starts, so while it is denied the running scan is worth more than a new
+    // one that would get no results: leave it alone and look again shortly.
+    private val refresh = object : Runnable {
+        override fun run() {
+            if (callback == null) return
+            if (!isLocationAccessAllowed()) {
+                handler.postDelayed(this, REFRESH_RETRY_MS)
+                return
+            }
+            Timber.d("Bluetooth proxy: renewing scan before Android's scan time limit")
+            flush()
+            startInternal(activeMode, force = true)
+        }
+    }
+
     private fun flush() {
         handler.removeCallbacks(flushRunnable)
         flushScheduled = false
@@ -239,7 +259,19 @@ abstract class BleScanner(
     }
 
     companion object {
+        // Android suspends unfiltered scans while the screen is off. A result only has to match one
+        // filter, so the blank one lets every beacon through. Android 14+ does not count blank
+        // filters when deciding whether a scan is filtered, so a second, non-empty one is needed;
+        // no device is expected to match it.
+        private val SCAN_FILTERS = listOf(
+            ScanFilter.Builder().build(),
+            ScanFilter.Builder().setDeviceName("vaca-keep-scanning").build(),
+        )
+
         private const val WATCHDOG_MS = 30_000L
+        // Android's limit is 30 minutes up to Android 13 and 10 minutes from Android 14.
+        private const val REFRESH_MS = 9 * 60_000L
+        private const val REFRESH_RETRY_MS = 30_000L
         private const val LOCATION_RECHECK_MS = 5_000L
         private const val FLUSH_MS = 100L
         private const val REPEAT_MS = 2_000L

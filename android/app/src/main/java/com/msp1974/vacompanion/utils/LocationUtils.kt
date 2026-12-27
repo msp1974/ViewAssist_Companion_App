@@ -1,8 +1,10 @@
 package com.msp1974.vacompanion.utils
 
+import android.app.AppOpsManager
 import android.content.Context
 import android.location.LocationManager
 import android.os.Build
+import android.os.Process
 import android.provider.Settings
 import androidx.core.location.LocationManagerCompat
 
@@ -20,4 +22,15 @@ fun isSystemLocationEnabled(context: Context): Boolean {
     }
     val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return false
     return LocationManagerCompat.isLocationEnabled(lm)
+}
+
+// The permission stays granted while the app is in the background, but "while in use" access can
+// still be denied at that moment. The app-op gives the current answer. Android 9 and below have no
+// such restriction.
+fun isLocationAccessAllowedNow(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return true
+    val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager ?: return true
+    return appOps.unsafeCheckOpNoThrow(
+        AppOpsManager.OPSTR_FINE_LOCATION, Process.myUid(), context.packageName
+    ) == AppOpsManager.MODE_ALLOWED
 }
