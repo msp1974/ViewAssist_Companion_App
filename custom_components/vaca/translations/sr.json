@@ -205,8 +205,8 @@
                 "state": {
                     "black": "Црни екран",
                     "clock": "Сат",
-                    "immich": "Immich фотографије",
-                    "immich_clock": "Immich фотографије са сатом"
+                    "media_source": "Слике из извора медија",
+                    "media_source_clock": "Слике из извора медија са сатом"
                 }
             },
             "screen_saver_interval": {
@@ -219,6 +219,9 @@
                     "120": "2 минута",
                     "300": "5 минута"
                 }
+            },
+            "screen_saver_media": {
+                "name": "Фасцикла чувара екрана"
             }
         },
         "sensor": {

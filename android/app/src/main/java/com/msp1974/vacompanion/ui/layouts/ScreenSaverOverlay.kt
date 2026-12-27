@@ -7,9 +7,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import com.msp1974.vacompanion.settings.APPConfig
 import com.msp1974.vacompanion.ui.screensaver.ClockScreenSaver
-import com.msp1974.vacompanion.ui.screensaver.ImmichSlideshow
+import com.msp1974.vacompanion.ui.screensaver.MediaSourceSlideshow
 import com.msp1974.vacompanion.ui.screensaver.ScreenSaverType
 
 /**
@@ -21,7 +20,7 @@ import com.msp1974.vacompanion.ui.screensaver.ScreenSaverType
  * so the one that ends the screen saver doesn't also press something in the dashboard under it.
  */
 @Composable
-fun ScreenSaverOverlay(type: String, night: Boolean, config: APPConfig) {
+fun ScreenSaverOverlay(type: String, night: Boolean, images: List<String>, seconds: Int) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -36,8 +35,8 @@ fun ScreenSaverOverlay(type: String, night: Boolean, config: APPConfig) {
     ) {
         when (ScreenSaverType.normalise(type)) {
             ScreenSaverType.CLOCK -> ClockScreenSaver(night)
-            ScreenSaverType.IMMICH -> ImmichSlideshow(night, showClock = false, config = config)
-            ScreenSaverType.IMMICH_CLOCK -> ImmichSlideshow(night, showClock = true, config = config)
+            ScreenSaverType.MEDIA_SOURCE -> MediaSourceSlideshow(night, showClock = false, images = images, seconds = seconds)
+            ScreenSaverType.MEDIA_SOURCE_CLOCK -> MediaSourceSlideshow(night, showClock = true, images = images, seconds = seconds)
             else -> Unit // black
         }
     }

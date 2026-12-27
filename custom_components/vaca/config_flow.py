@@ -12,22 +12,9 @@ from homeassistant.components.wyoming.config_flow import WyomingConfigFlow
 from homeassistant.config_entries import ConfigEntry, ConfigFlowResult, OptionsFlow
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import callback
-from homeassistant.helpers.selector import (
-    TextSelector,
-    TextSelectorConfig,
-    TextSelectorType,
-)
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
-from .const import (
-    CONF_DEFAULT_DASHBOARD,
-    CONF_HA_URL,
-    CONF_IMMICH_ALBUM,
-    CONF_IMMICH_API_KEY,
-    CONF_IMMICH_URL,
-    CONF_PAIRING_TOKEN,
-    DOMAIN,
-)
+from .const import CONF_DEFAULT_DASHBOARD, CONF_HA_URL, CONF_PAIRING_TOKEN, DOMAIN
 from .data import load_wyoming_info
 
 _LOGGER = logging.getLogger(__name__)
@@ -141,30 +128,6 @@ class VAOptionsFlowHandler(OptionsFlow):
                     description={
                         "suggested_value": self.config_entry.options.get(
                             CONF_DEFAULT_DASHBOARD
-                        )
-                    },
-                ): str,
-                # The Immich photo screen savers. The API key is a secret: it is hidden here, goes
-                # to the device only, and is redacted from diagnostics.
-                vol.Optional(
-                    CONF_IMMICH_URL,
-                    description={
-                        "suggested_value": self.config_entry.options.get(CONF_IMMICH_URL)
-                    },
-                ): str,
-                vol.Optional(
-                    CONF_IMMICH_API_KEY,
-                    description={
-                        "suggested_value": self.config_entry.options.get(
-                            CONF_IMMICH_API_KEY
-                        )
-                    },
-                ): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
-                vol.Optional(
-                    CONF_IMMICH_ALBUM,
-                    description={
-                        "suggested_value": self.config_entry.options.get(
-                            CONF_IMMICH_ALBUM
                         )
                     },
                 ): str,

@@ -426,20 +426,16 @@ class APPConfig @Inject constructor(val context: Context) {
 
     // By default the WebView is stopped while the screen saver is showing, and started (and the page
     // nudged) when it ends. This keeps it running instead.
-    // The photo screen savers (Immich). Set in the Home Assistant integration's options and sent to the
-    // device (read only here), and kept so they apply after a restart before HA has reconnected. The
-    // API key is a secret: it only ever comes from HA, is never sent back, and is never logged.
-    var immichUrl: String
-        get() = this.sharedPrefs.getString("immich_url", "") ?: ""
-        set(value) = this.sharedPrefs.edit { putString("immich_url", value.trim().trimEnd('/')) }
-
-    var immichAlbum: String
-        get() = this.sharedPrefs.getString("immich_album", "") ?: ""
-        set(value) = this.sharedPrefs.edit { putString("immich_album", value.trim()) }
-
-    var immichApiKey: String
-        get() = this.sharedPrefs.getString("immich_api_key", "") ?: ""
-        set(value) = this.sharedPrefs.edit { putString("immich_api_key", value.trim()) }
+    // The pictures for the Media Source screen savers: addresses Home Assistant sends (signed, so
+    // they work without a login, for a day; HA sends new ones every hour). Kept so the screen saver
+    // has pictures after a restart before HA has reconnected. Never sent back to HA.
+    var screenSaverImages: List<String>
+        get() = (this.sharedPrefs.getString("screen_saver_images", "") ?: "").split('\n').filter { it.isNotBlank() }
+        set(value) {
+            val old = screenSaverImages
+            this.sharedPrefs.edit { putString("screen_saver_images", value.joinToString("\n")) }
+            if (old != value) eventBroadcaster.notifyEvent(Event("screenSaverImages", old, value))
+        }
 
     /** Seconds each photo shows for. */
     var screenSaverInterval: Int
@@ -754,9 +750,7 @@ class APPConfig @Inject constructor(val context: Context) {
         settings["bump_sensitivity"]?.jsonPrimitive?.floatOrNull?.let { bumpSensitivity = it / 10 }
         settings["activity_timeout"]?.jsonPrimitive?.intOrNull?.let { activityTimeout = it.coerceAtLeast(0) }
         settings["screen_saver_keeps_webview"]?.jsonPrimitive?.booleanOrNull?.let { screenSaverKeepsWebView = it }
-        settings["immich_url"]?.jsonPrimitive?.contentOrNull?.let { immichUrl = it }
-        settings["immich_album"]?.jsonPrimitive?.contentOrNull?.let { immichAlbum = it }
-        settings["immich_api_key"]?.jsonPrimitive?.contentOrNull?.let { immichApiKey = it }
+        settings["screen_saver_images"]?.jsonArray?.let { images -> screenSaverImages = images.map { it.jsonPrimitive.content } }
         settings["screen_saver_interval"]?.jsonPrimitive?.intOrNull?.let { screenSaverInterval = it }
         settings["screen_saver_type"]?.jsonPrimitive?.contentOrNull?.let { screenSaverType = ScreenSaverType.normalise(it) }
         settings["screen_saver_on_inactive"]?.jsonPrimitive?.booleanOrNull?.let { screenSaverOnInactive = it }

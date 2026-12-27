@@ -1,7 +1,9 @@
 """Select entities for Wyoming integration."""
 
+import asyncio
 import logging
 from dataclasses import replace
+from datetime import timedelta
 from typing import TYPE_CHECKING, Any, Final
 
 from homeassistant.components.assist_pipeline import (
@@ -11,9 +13,16 @@ from homeassistant.components.assist_pipeline import (
 )
 from homeassistant.components.select import SelectEntity, SelectEntityDescription
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_URL, EntityCategory
+from homeassistant.const import (
+    CONF_URL,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
+    EntityCategory,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import restore_state
+from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.dispatcher import (
     async_dispatcher_connect,
     async_dispatcher_send,
@@ -23,6 +32,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from .const import DOMAIN
 from .devices import VASatelliteDevice
 from .entity import VASatelliteEntity
+from .screensaver_media import async_get_image_urls, async_list_folders
 
 if TYPE_CHECKING:
     from homeassistant.components.wyoming import DomainDataItem
@@ -67,6 +77,7 @@ async def async_setup_entry(
         WyomingSatelliteActivityTimeoutSelect(device),
         WyomingSatelliteScreenSaverTypeSelect(device),
         WyomingSatelliteScreenSaverIntervalSelect(device),
+        WyomingSatelliteScreenSaverMediaSelect(device),
         WyomingSatelliteScreenOrientationModeSelect(device),
         WyomingSatelliteAudioInputSelect(device),
         WyomingSatelliteAudioOutputSelect(device),
@@ -403,7 +414,7 @@ class WyomingSatelliteScreenSaverTypeSelect(BaseFeedbackSelectEntity):
     )
     _attr_default_option = "black"
     # The app ignores a value it doesn't know, so more can be added here as the app gains them.
-    _attr_options = ["black", "clock", "immich", "immich_clock"]
+    _attr_options = ["black", "clock", "media_source", "media_source_clock"]
 
 
 class WyomingSatelliteScreenSaverIntervalSelect(BaseFeedbackSelectEntity):
@@ -426,6 +437,111 @@ class WyomingSatelliteScreenSaverIntervalSelect(BaseFeedbackSelectEntity):
     def _option_setting_value_convert(self, setting_value: Any) -> str:
         """Convert the number of seconds the device reports to an option."""
         return str(setting_value)
+
+
+class WyomingSatelliteScreenSaverMediaSelect(
+    VASatelliteEntity, SelectEntity, restore_state.RestoreEntity
+):
+    """Entity for the media source folder the Media Source screen savers show pictures from.
+
+    The options are the folders of every Home Assistant media source that has some (a photo
+    library album, a local media folder...), found when Home Assistant starts and every few hours. The
+    device is sent signed addresses of some of the pictures in the chosen folder, refreshed every
+    hour, so it needs no access to the media source itself.
+    """
+
+    entity_description = SelectEntityDescription(
+        key="screen_saver_media",
+        translation_key="screen_saver_media",
+        entity_category=EntityCategory.CONFIG,
+        icon="mdi:folder-image",
+    )
+    _attr_should_poll = False
+    _SETTING = "screen_saver_images"
+    _FOLDERS_EVERY = timedelta(hours=6)
+    _IMAGES_EVERY = timedelta(hours=1)
+
+    def __init__(self, device: VASatelliteDevice) -> None:
+        """Initialize."""
+        super().__init__(device)
+        self._folders: dict[str, str] = {}
+        # What was chosen (a title from the folders), kept even if the folders haven't been
+        # listed yet or the source is not there for now.
+        self._selected: str | None = None
+        self._busy = asyncio.Lock()
+
+    @property
+    def options(self) -> list[str]:
+        """The folders found, or just the chosen one until they have been."""
+        if self._folders:
+            return list(self._folders)
+        return [self._selected] if self._selected else []
+
+    @property
+    def current_option(self) -> str | None:
+        """The chosen folder."""
+        return self._selected
+
+    async def async_added_to_hass(self) -> None:
+        """When entity is added to Home Assistant."""
+        await super().async_added_to_hass()
+
+        state = await self.async_get_last_state()
+        if state is not None and state.state not in (STATE_UNKNOWN, STATE_UNAVAILABLE):
+            self._selected = state.state
+
+        # Not chosen: the device has no pictures.
+        self._device.set_custom_setting(self._SETTING, [], send_to_device=False)
+
+        self.async_on_remove(async_at_started(self.hass, self._async_started))
+        self.async_on_remove(
+            async_track_time_interval(
+                self.hass, self._async_folders_timer, self._FOLDERS_EVERY
+            )
+        )
+        self.async_on_remove(
+            async_track_time_interval(
+                self.hass, self._async_images_timer, self._IMAGES_EVERY
+            )
+        )
+
+    async def _async_started(self, _hass: HomeAssistant) -> None:
+        """Home Assistant has started (so the media sources have): list the folders."""
+        self._run(self._async_refresh(folders=True))
+
+    async def _async_folders_timer(self, _now: Any) -> None:
+        self._run(self._async_refresh(folders=True))
+
+    async def _async_images_timer(self, _now: Any) -> None:
+        self._run(self._async_refresh(folders=False))
+
+    def _run(self, coro: Any) -> None:
+        """Run something in the background so a slow media source never holds anything up."""
+        self.hass.async_create_background_task(coro, "vaca screen saver media")
+
+    async def async_select_option(self, option: str) -> None:
+        """Select a folder."""
+        self._selected = option
+        self.async_write_ha_state()
+        self._run(self._async_refresh(folders=False))
+
+    async def _async_refresh(self, folders: bool) -> None:
+        """List the folders (if asked) and send the device pictures from the chosen one."""
+        async with self._busy:
+            if folders:
+                found = await async_list_folders(self.hass)
+                if found:
+                    self._folders = found
+                    self.async_write_ha_state()
+
+            urls: list[str] = []
+            if self._selected and (media_id := self._folders.get(self._selected)):
+                urls = await async_get_image_urls(self.hass, media_id)
+                if not urls:
+                    _LOGGER.warning(
+                        "No pictures found in %s for the screen saver", self._selected
+                    )
+            self._device.set_custom_setting(self._SETTING, urls)
 
 
 class WyomingSatelliteScreenTimeoutSelect(BaseFeedbackSelectEntity):

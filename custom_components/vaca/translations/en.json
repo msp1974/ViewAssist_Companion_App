@@ -29,17 +29,11 @@
             "init": {
                 "data": {
                     "ha_url": "Home Assistant URL",
-                    "default_dashboard": "Default dashboard path",
-                    "immich_url": "Immich server address",
-                    "immich_api_key": "Immich API key",
-                    "immich_album": "Immich album"
+                    "default_dashboard": "Default dashboard path"
                 },
                 "data_description": {
                     "ha_url": "The URL passed to the device to connect back to Home Assistant. Leave blank to use the internal network URL configured in Home Assistant.",
-                    "default_dashboard": "Dashboard path sent to the device when View Assist does not provide one, for example lovelace/0. Leave blank for none.",
-                    "immich_url": "For the Immich photo screen savers, for example http://192.168.1.10:2283. Leave blank if you do not use them.",
-                    "immich_api_key": "Created in Immich under Account Settings > API Keys, with permission to read albums and assets. It is sent to the devices, which show only whether it is set.",
-                    "immich_album": "The name of the album to show. Leave blank for random photos from the whole library."
+                    "default_dashboard": "Dashboard path sent to the device when View Assist does not provide one, for example lovelace/0. Leave blank for none."
                 }
             }
         }
@@ -300,8 +294,8 @@
                 "state": {
                     "black": "Black screen",
                     "clock": "Clock",
-                    "immich": "Immich photos",
-                    "immich_clock": "Immich photos with clock"
+                    "media_source": "Media source pictures",
+                    "media_source_clock": "Media source pictures with clock"
                 }
             },
             "screen_saver_interval": {
@@ -314,6 +308,9 @@
                     "120": "2 minutes",
                     "300": "5 minutes"
                 }
+            },
+            "screen_saver_media": {
+                "name": "Screen saver folder"
             }
         },
         "sensor": {

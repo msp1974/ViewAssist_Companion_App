@@ -22,7 +22,11 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import com.msp1974.vacompanion.settings.APPConfig
+import com.msp1974.vacompanion.device.authentication.HttpClientProvider
+import io.ktor.client.plugins.retry
+import io.ktor.client.request.get
+import io.ktor.client.statement.bodyAsBytes
+import io.ktor.http.isSuccess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -30,47 +34,44 @@ import kotlinx.coroutines.withContext
 import timber.log.Timber
 
 /**
- * A slideshow of photos from an Immich server, each fading into the next and drifting slowly (which
- * also keeps the screen from burning in), with a small moving clock over them if [showClock].
+ * A slideshow of the pictures in [images] (addresses Home Assistant sends, from the media source
+ * folder chosen there), each fading into the next and drifting slowly (which also keeps the screen
+ * from burning in), with a small moving clock over them if [showClock].
  *
- * Until the first photo has loaded the screen is black. If the server can't be used (no address or
- * key, can't be reached, no photos) it shows the clock, and tries again every minute.
+ * Until the first picture has loaded the screen is black. With no pictures, or none that can be
+ * downloaded, it shows the clock, and tries again every minute. A new list starts it again.
  */
 @Composable
-fun ImmichSlideshow(night: Boolean, showClock: Boolean, config: APPConfig) {
-    val context = LocalContext.current
-    val metrics = context.resources.displayMetrics
-    var photo by remember { mutableStateOf<Bitmap?>(null) }
-    var unavailable by remember { mutableStateOf(false) }
-    val seconds = config.screenSaverInterval
+fun MediaSourceSlideshow(night: Boolean, showClock: Boolean, images: List<String>, seconds: Int) {
+    val metrics = LocalContext.current.resources.displayMetrics
+    var photo by remember(images) { mutableStateOf<Bitmap?>(null) }
+    var unavailable by remember(images) { mutableStateOf(images.isEmpty()) }
 
-    LaunchedEffect(Unit) {
-        val api = if (config.immichUrl.isBlank() || config.immichApiKey.isBlank()) null
-        else ImmichApi(config.immichUrl, config.immichApiKey)
-        if (api == null) {
-            Timber.i("Immich screen saver: the address or API key is not set")
-            unavailable = true
+    LaunchedEffect(images) {
+        if (images.isEmpty()) {
+            Timber.i("Media source screen saver: no pictures have been sent from Home Assistant")
             return@LaunchedEffect
         }
         while (true) {
-            val ids = api.photoIds(config.immichAlbum)
-            if (ids.isNullOrEmpty()) {
-                unavailable = true
-                delay(RETRY_MS)
-                continue
-            }
-            // Fetch the next photo while the current one is showing.
-            var next = async(Dispatchers.IO) { load(api, ids.first(), metrics.widthPixels, metrics.heightPixels) }
-            for (index in ids.indices) {
+            val order = images.shuffled()
+            var shown = 0
+            // Fetch the next picture while the current one is showing.
+            var next = async(Dispatchers.IO) { load(order.first(), metrics.widthPixels, metrics.heightPixels) }
+            for (index in order.indices) {
                 val bitmap = next.await()
-                if (index + 1 < ids.size) {
-                    next = async(Dispatchers.IO) { load(api, ids[index + 1], metrics.widthPixels, metrics.heightPixels) }
+                if (index + 1 < order.size) {
+                    next = async(Dispatchers.IO) { load(order[index + 1], metrics.widthPixels, metrics.heightPixels) }
                 }
                 if (bitmap != null) {
                     photo = bitmap
                     unavailable = false
+                    shown++
                     delay(seconds * 1000L)
                 }
+            }
+            if (shown == 0) {
+                unavailable = true
+                delay(RETRY_MS)
             }
         }
     }
@@ -81,7 +82,7 @@ fun ImmichSlideshow(night: Boolean, showClock: Boolean, config: APPConfig) {
         } else {
             Crossfade(targetState = photo, animationSpec = tween(1500), label = "photo") { bitmap ->
                 if (bitmap != null) {
-                    // A slow drift in, over the time the photo is showing.
+                    // A slow drift in, over the time the picture is showing.
                     var drifting by remember { mutableStateOf(false) }
                     LaunchedEffect(Unit) { drifting = true }
                     val zoom by animateFloatAsState(
@@ -103,17 +104,27 @@ fun ImmichSlideshow(night: Boolean, showClock: Boolean, config: APPConfig) {
 
 private const val RETRY_MS = 60_000L
 
-/** Downloads a photo and shrinks it to about the size of the screen, so it doesn't take too much memory. */
-private suspend fun load(api: ImmichApi, id: String, width: Int, height: Int): Bitmap? = withContext(Dispatchers.IO) {
-    val bytes = api.preview(id) ?: return@withContext null
+// The same kind of client the app uses to download from Home Assistant.
+private val client by lazy { HttpClientProvider(ignoreSslErrors = { true }).get() }
+
+/** Downloads a picture and shrinks it to about the size of the screen, so it doesn't take too much memory. */
+private suspend fun load(url: String, width: Int, height: Int): Bitmap? = withContext(Dispatchers.IO) {
     try {
+        // No retries: a refused address (run out) won't work the next time, and the next picture is waiting.
+        val response = client.get(url) { retry { noRetry() } }
+        if (!response.status.isSuccess()) {
+            // The address is signed and runs out after a day; Home Assistant sends fresh ones every hour.
+            Timber.w("Media source screen saver: a picture could not be downloaded (HTTP ${response.status.value})")
+            return@withContext null
+        }
+        val bytes = response.bodyAsBytes()
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         var sample = 1
         while (bounds.outWidth / (sample * 2) >= width && bounds.outHeight / (sample * 2) >= height) sample *= 2
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
     } catch (e: Exception) {
-        Timber.w("Immich: could not read a photo: ${e.javaClass.simpleName}")
+        Timber.w("Media source screen saver: could not get a picture: ${e.javaClass.simpleName}")
         null
     }
 }

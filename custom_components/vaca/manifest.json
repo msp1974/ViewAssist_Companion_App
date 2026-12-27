@@ -3,6 +3,7 @@
   "name": "View Assist Companion App",
   "after_dependencies": [
     "go2rtc",
+    "media_source",
     "stream",
     "voice_support"
   ],

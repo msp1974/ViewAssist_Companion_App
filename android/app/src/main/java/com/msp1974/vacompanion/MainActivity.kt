@@ -221,7 +221,7 @@ class MainActivity : AppCompatActivity(), EventListener, ComponentCallbacks2 {
                         }
 
                         // The screen saver covers it all, and the dashboard keeps running under it.
-                        if (vaUiState.screenSaverOverlay) ScreenSaverOverlay(screenSaverType, nightModeOn, config)
+                        if (vaUiState.screenSaverOverlay) ScreenSaverOverlay(screenSaverType, nightModeOn, screenSaverImages, config.screenSaverInterval)
 
                         vaUiState.onboardingDeviceId?.let { defaultId ->
                             UUIDEditDialog(
@@ -348,6 +348,7 @@ class MainActivity : AppCompatActivity(), EventListener, ComponentCallbacks2 {
     // The screen saver's type and night mode, read by the screen saver when it is drawn.
     private var screenSaverType by mutableStateOf(ScreenSaverType.DEFAULT)
     private var nightModeOn by mutableStateOf(false)
+    private var screenSaverImages by mutableStateOf<List<String>>(emptyList())
 
     /**
      * Stops the WebView while the screen saver shows and starts it again when it ends, with the
@@ -379,6 +380,7 @@ class MainActivity : AppCompatActivity(), EventListener, ComponentCallbacks2 {
 
         screenSaverType = config.screenSaverType
         nightModeOn = config.nightMode
+        screenSaverImages = config.screenSaverImages
         screenModeJob?.cancel()
         screenModeJob = lifecycleScope.launch {
             if (mode == ScreenOnMode.OFF) screenOffInProgress = true
@@ -808,6 +810,7 @@ class MainActivity : AppCompatActivity(), EventListener, ComponentCallbacks2 {
                 "textSize" -> webView.setTextSize(event.newValue as Int)
                 "darkMode" -> setDarkMode(event.newValue as Boolean)
                 "nightMode" -> nightModeOn = event.newValue as Boolean
+                "screenSaverImages" -> screenSaverImages = config.screenSaverImages
                 "refresh" -> webView.refresh()
                 "navigate" -> webView.navigate(event.newValue as String)
                 "screenOn" -> if (!screenOffStartUp) viewModel.viewModelScope.launch { handleScreenOnChange(event.newValue as Boolean) }

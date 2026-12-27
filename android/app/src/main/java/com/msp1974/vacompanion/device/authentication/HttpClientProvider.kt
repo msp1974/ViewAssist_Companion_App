@@ -12,6 +12,7 @@ import kotlinx.serialization.json.Json
 import okhttp3.Call
 import okhttp3.EventListener
 import okhttp3.Protocol
+import com.msp1974.vacompanion.utils.LogRedaction
 import timber.log.Timber
 import java.io.IOException
 import java.net.InetAddress
@@ -63,7 +64,7 @@ class HttpClientProvider(private val ignoreSslErrors: () -> Boolean = { false })
             retryOnException(retryOnTimeout = false)
             exponentialDelay()
             modifyRequest { request ->
-                Timber.d("HTTP retry #$retryCount for ${request.url} after ${cause?.javaClass?.simpleName ?: response?.status}")
+                Timber.d("HTTP retry #$retryCount for ${LogRedaction.redact(request.url.toString())} after ${cause?.javaClass?.simpleName ?: response?.status}")
             }
         }
         install(HttpTimeout) {
@@ -116,23 +117,23 @@ private class ConnectionLogger : EventListener() {
     }
 
     override fun dnsEnd(call: Call, domainName: String, inetAddressList: List<InetAddress>) {
-        Timber.d("HTTP ${call.request().url}: DNS $domainName -> $inetAddressList (+${elapsed()}ms)")
+        Timber.d("HTTP ${LogRedaction.redact(call.request().url.toString())}: DNS $domainName -> $inetAddressList (+${elapsed()}ms)")
     }
 
     override fun connectStart(call: Call, inetSocketAddress: InetSocketAddress, proxy: Proxy) {
         connectStart = System.currentTimeMillis()
-        Timber.d("HTTP ${call.request().url}: connecting to $inetSocketAddress via ${if (proxy == Proxy.NO_PROXY) "no proxy" else proxy} (+${elapsed()}ms)")
+        Timber.d("HTTP ${LogRedaction.redact(call.request().url.toString())}: connecting to $inetSocketAddress via ${if (proxy == Proxy.NO_PROXY) "no proxy" else proxy} (+${elapsed()}ms)")
     }
 
     override fun connectEnd(call: Call, inetSocketAddress: InetSocketAddress, proxy: Proxy, protocol: Protocol?) {
-        Timber.d("HTTP ${call.request().url}: connected to $inetSocketAddress in ${System.currentTimeMillis() - connectStart}ms")
+        Timber.d("HTTP ${LogRedaction.redact(call.request().url.toString())}: connected to $inetSocketAddress in ${System.currentTimeMillis() - connectStart}ms")
     }
 
     override fun connectFailed(call: Call, inetSocketAddress: InetSocketAddress, proxy: Proxy, protocol: Protocol?, ioe: IOException) {
-        Timber.w("HTTP ${call.request().url}: connect to $inetSocketAddress failed after ${System.currentTimeMillis() - connectStart}ms: ${ioe.javaClass.simpleName}: ${ioe.message}")
+        Timber.w("HTTP ${LogRedaction.redact(call.request().url.toString())}: connect to $inetSocketAddress failed after ${System.currentTimeMillis() - connectStart}ms: ${ioe.javaClass.simpleName}: ${ioe.message}")
     }
 
     override fun callFailed(call: Call, ioe: IOException) {
-        Timber.w("HTTP ${call.request().url}: call failed after ${elapsed()}ms: ${ioe.javaClass.simpleName}: ${ioe.message}")
+        Timber.w("HTTP ${LogRedaction.redact(call.request().url.toString())}: call failed after ${elapsed()}ms: ${ioe.javaClass.simpleName}: ${ioe.message}")
     }
 }

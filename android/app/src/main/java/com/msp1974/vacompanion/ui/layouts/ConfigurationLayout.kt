@@ -68,7 +68,6 @@ import com.msp1974.vacompanion.ui.layouts.config.displayConfig
 import com.msp1974.vacompanion.ui.layouts.config.experimentalConfig
 import com.msp1974.vacompanion.ui.layouts.config.generalConfig
 import com.msp1974.vacompanion.ui.layouts.config.homeAssistantConfig
-import com.msp1974.vacompanion.ui.layouts.config.immichConfig
 import com.msp1974.vacompanion.ui.layouts.config.servicesConfig
 import com.msp1974.vacompanion.ui.layouts.config.permissionsConfig
 import com.msp1974.vacompanion.ui.layouts.config.projectConfig
@@ -118,7 +117,6 @@ fun ConfigurationLayout(
             deviceConfig(viewModel),
             permissionsConfig(viewModel),
             displayConfig(viewModel),
-            immichConfig(viewModel),
             audioConfig(viewModel),
             homeAssistantConfig(viewModel),
             voiceConfig(viewModel),

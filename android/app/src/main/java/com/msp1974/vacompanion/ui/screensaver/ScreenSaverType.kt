@@ -13,16 +13,16 @@ object ScreenSaverType {
     /** The time and date on black, moved about so nothing burns in. */
     const val CLOCK = "clock"
 
-    /** Photos from an Immich server. */
-    const val IMMICH = "immich"
+    /** Pictures from the Home Assistant media source folder chosen in Home Assistant. */
+    const val MEDIA_SOURCE = "media_source"
 
-    /** Photos from an Immich server, with a small clock over them. */
-    const val IMMICH_CLOCK = "immich_clock"
+    /** The same, with a small clock over them. */
+    const val MEDIA_SOURCE_CLOCK = "media_source_clock"
 
     const val DEFAULT = BLACK
-    val ALL = listOf(BLACK, CLOCK, IMMICH, IMMICH_CLOCK)
+    val ALL = listOf(BLACK, CLOCK, MEDIA_SOURCE, MEDIA_SOURCE_CLOCK)
 
-    fun showsPhotos(type: String): Boolean = normalise(type).let { it == IMMICH || it == IMMICH_CLOCK }
+    fun showsPhotos(type: String): Boolean = normalise(type).let { it == MEDIA_SOURCE || it == MEDIA_SOURCE_CLOCK }
 
     /** An unknown value (a type from a newer version) is shown as the default. */
     fun normalise(value: String?): String = if (value in ALL) value!! else DEFAULT

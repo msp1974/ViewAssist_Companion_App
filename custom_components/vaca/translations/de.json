@@ -258,8 +258,8 @@
                 "state": {
                     "black": "Schwarzer Bildschirm",
                     "clock": "Uhr",
-                    "immich": "Immich-Fotos",
-                    "immich_clock": "Immich-Fotos mit Uhr"
+                    "media_source": "Medienquellen-Bilder",
+                    "media_source_clock": "Medienquellen-Bilder mit Uhr"
                 }
             },
             "screen_saver_interval": {
@@ -272,6 +272,9 @@
                     "120": "2 Minuten",
                     "300": "5 Minuten"
                 }
+            },
+            "screen_saver_media": {
+                "name": "Bildschirmschoner-Ordner"
             }
         },
         "sensor": {
@@ -396,10 +399,7 @@
             "init": {
                 "data": {
                     "ha_url": "Home-Assistant-URL",
-                    "default_dashboard": "Standardpfad des Dashboards",
-                    "immich_url": "Immich-Serveradresse",
-                    "immich_api_key": "Immich-API-Schlüssel",
-                    "immich_album": "Immich-Album"
+                    "default_dashboard": "Standardpfad des Dashboards"
                 },
                 "data_description": {
                     "ha_url": "Die URL, über die sich das Gerät mit Home Assistant verbindet. Leer lassen, um die in Home Assistant eingestellte interne Netzwerk-URL zu verwenden.",

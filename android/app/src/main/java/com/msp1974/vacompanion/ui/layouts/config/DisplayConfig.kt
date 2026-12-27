@@ -62,8 +62,8 @@ fun displayConfig(vm: VAViewModel): ConfigSection {
                 options = listOf(
                     ScreenSaverType.BLACK to "Black screen",
                     ScreenSaverType.CLOCK to "Clock",
-                    ScreenSaverType.IMMICH to "Immich photos",
-                    ScreenSaverType.IMMICH_CLOCK to "Immich photos with clock",
+                    ScreenSaverType.MEDIA_SOURCE to "Media source pictures",
+                    ScreenSaverType.MEDIA_SOURCE_CLOCK to "Media source pictures with clock",
                 ).map { ConfigOption(it.first, it.second) },
                 get = { c.screenSaverType }, set = { c.screenSaverType = it }),
             ConfigItem.Options(SCREEN, "Photo time", "How long each photo shows",

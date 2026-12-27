@@ -28,10 +28,7 @@
         "step": {
             "init": {
                 "data": {
-                    "ha_url": "Home Assistant URL",
-                    "immich_url": "Immich-serveradress",
-                    "immich_api_key": "Immich API-nyckel",
-                    "immich_album": "Immich-album"
+                    "ha_url": "Home Assistant URL"
                 },
                 "data_description": {
                     "ha_url": "URL:en som skickas till enheten för att ansluta tillbaka till Home Assistant. Lämna tomt för att använda den interna nätverks-URL:en som är konfigurerad i Home Assistant."
@@ -229,8 +226,8 @@
                 "state": {
                     "black": "Svart skärm",
                     "clock": "Klocka",
-                    "immich": "Immich-foton",
-                    "immich_clock": "Immich-foton med klocka"
+                    "media_source": "Bilder från mediekälla",
+                    "media_source_clock": "Bilder från mediekälla med klocka"
                 }
             },
             "screen_saver_interval": {
@@ -243,6 +240,9 @@
                     "120": "2 minuter",
                     "300": "5 minuter"
                 }
+            },
+            "screen_saver_media": {
+                "name": "Skärmsläckarmapp"
             }
         },
         "sensor": {

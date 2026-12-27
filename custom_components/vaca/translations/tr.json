@@ -213,8 +213,8 @@
                 "state": {
                     "black": "Siyah ekran",
                     "clock": "Saat",
-                    "immich": "Immich fotoğrafları",
-                    "immich_clock": "Saatli Immich fotoğrafları"
+                    "media_source": "Medya kaynağı resimleri",
+                    "media_source_clock": "Saatli medya kaynağı resimleri"
                 }
             },
             "screen_saver_interval": {
@@ -227,6 +227,9 @@
                     "120": "2 dakika",
                     "300": "5 dakika"
                 }
+            },
+            "screen_saver_media": {
+                "name": "Ekran koruyucu klasörü"
             }
         },
         "sensor": {
