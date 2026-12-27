@@ -207,6 +207,13 @@
                     "2700": "45 dakika",
                     "3600": "60 dakika"
                 }
+            },
+            "screen_saver_type": {
+                "name": "Ekran koruyucu türü",
+                "state": {
+                    "black": "Siyah ekran",
+                    "clock": "Saat"
+                }
             }
         },
         "sensor": {

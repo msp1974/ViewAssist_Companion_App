@@ -288,6 +288,13 @@
                     "2700": "45 minutes",
                     "3600": "60 minutes"
                 }
+            },
+            "screen_saver_type": {
+                "name": "Screen saver type",
+                "state": {
+                    "black": "Black screen",
+                    "clock": "Clock"
+                }
             }
         },
         "sensor": {

@@ -199,6 +199,13 @@
                     "2700": "45 minuta",
                     "3600": "60 minuta"
                 }
+            },
+            "screen_saver_type": {
+                "name": "Vrsta čuvara ekrana",
+                "state": {
+                    "black": "Crni ekran",
+                    "clock": "Sat"
+                }
             }
         },
         "sensor": {

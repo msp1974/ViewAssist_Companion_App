@@ -252,6 +252,13 @@
                     "2700": "45 Minuten",
                     "3600": "60 Minuten"
                 }
+            },
+            "screen_saver_type": {
+                "name": "Bildschirmschonertyp",
+                "state": {
+                    "black": "Schwarzer Bildschirm",
+                    "clock": "Uhr"
+                }
             }
         },
         "sensor": {

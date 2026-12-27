@@ -138,6 +138,9 @@ class SatelliteCustomEventHandler(
             "screenSaver" -> {
                 satellite.sendSetting("screen_saver", event.newValue)
             }
+            "screenSaverType" -> {
+                satellite.sendSetting("screen_saver_type", event.newValue)
+            }
             "currentPath" -> {
                 satellite.sendStatus(
                     buildJsonObject {

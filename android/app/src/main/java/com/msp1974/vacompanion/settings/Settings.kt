@@ -16,6 +16,7 @@ import com.msp1974.vacompanion.data.AvailableAlarm
 import com.msp1974.vacompanion.data.AvailableWakeSound
 import com.msp1974.vacompanion.sendspin.SeenServer
 import com.msp1974.vacompanion.sendspin.SeenServers
+import com.msp1974.vacompanion.ui.screensaver.ScreenSaverType
 import com.msp1974.vacompanion.utils.Event
 import timber.log.Timber
 import com.msp1974.vacompanion.utils.EventNotifier
@@ -425,6 +426,11 @@ class APPConfig @Inject constructor(val context: Context) {
 
     // By default the WebView is stopped while the screen saver is showing, and started (and the page
     // nudged) when it ends. This keeps it running instead.
+    // Which screen saver (see ScreenSaverType): black, clock...
+    var screenSaverType: String by Delegates.observable(ScreenSaverType.DEFAULT) { property, oldValue, newValue ->
+        onValueChangedListener(property, oldValue, newValue)
+    }
+
     var screenSaverKeepsWebView: Boolean by Delegates.observable(false) { property, oldValue, newValue ->
         onValueChangedListener(property, oldValue, newValue)
     }
@@ -728,6 +734,7 @@ class APPConfig @Inject constructor(val context: Context) {
         settings["bump_sensitivity"]?.jsonPrimitive?.floatOrNull?.let { bumpSensitivity = it / 10 }
         settings["activity_timeout"]?.jsonPrimitive?.intOrNull?.let { activityTimeout = it.coerceAtLeast(0) }
         settings["screen_saver_keeps_webview"]?.jsonPrimitive?.booleanOrNull?.let { screenSaverKeepsWebView = it }
+        settings["screen_saver_type"]?.jsonPrimitive?.contentOrNull?.let { screenSaverType = ScreenSaverType.normalise(it) }
         settings["screen_saver_on_inactive"]?.jsonPrimitive?.booleanOrNull?.let { screenSaverOnInactive = it }
         settings["screen_saver"]?.jsonPrimitive?.booleanOrNull?.let { saver ->
             if (!startSettingsApplied && saver && !screenSaver) {

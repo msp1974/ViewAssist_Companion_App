@@ -1,5 +1,7 @@
 package com.msp1974.vacompanion.ui.layouts.config
 
+import com.msp1974.vacompanion.ui.screensaver.ScreenSaverType
+
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.filled.*
@@ -55,6 +57,13 @@ fun displayConfig(vm: VAViewModel): ConfigSection {
                 get = { c.screenSaverOnInactive }, set = { c.screenSaverOnInactive = it }),
             ConfigItem.Toggle(SCREEN, "Screen saver", "Show a blank screen instead of switching off",
                 Icons.Default.Bedtime, key = "screen_saver", get = { c.screenSaver }, set = { c.screenSaver = it }),
+            ConfigItem.Options(SCREEN, "Screen saver type", "What the screen saver shows. Night mode darkens it",
+                Icons.Default.Bedtime, key = "screen_saver_type",
+                options = listOf(
+                    ScreenSaverType.BLACK to "Black screen",
+                    ScreenSaverType.CLOCK to "Clock",
+                ).map { ConfigOption(it.first, it.second) },
+                get = { c.screenSaverType }, set = { c.screenSaverType = it }),
             ConfigItem.Toggle(SCREEN, "Screen saver does not stop dashboard",
                 "Keep the dashboard running while the screen saver shows (uses more battery). Off: it pauses, and starts again when the screen saver ends",
                 Icons.Default.Bedtime, key = "screen_saver_keeps_webview",

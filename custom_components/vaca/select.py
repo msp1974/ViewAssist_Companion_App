@@ -65,6 +65,7 @@ async def async_setup_entry(
         WyomingSatelliteAlarmSoundSelect(device),
         WyomingSatelliteScreenTimeoutSelect(device),
         WyomingSatelliteActivityTimeoutSelect(device),
+        WyomingSatelliteScreenSaverTypeSelect(device),
         WyomingSatelliteScreenOrientationModeSelect(device),
         WyomingSatelliteAudioInputSelect(device),
         WyomingSatelliteAudioOutputSelect(device),
@@ -388,6 +389,20 @@ class WyomingSatelliteActivityTimeoutSelect(BaseFeedbackSelectEntity):
     def _option_setting_value_convert(self, setting_value: Any) -> str:
         """Convert the number of seconds the device reports to an option."""
         return str(setting_value)
+
+
+class WyomingSatelliteScreenSaverTypeSelect(BaseFeedbackSelectEntity):
+    """Entity for what the screen saver shows."""
+
+    entity_description = SelectEntityDescription(
+        key="screen_saver_type",
+        translation_key="screen_saver_type",
+        entity_category=EntityCategory.CONFIG,
+        icon="mdi:monitor-star",
+    )
+    _attr_default_option = "black"
+    # The app ignores a value it doesn't know, so more can be added here as the app gains them.
+    _attr_options = ["black", "clock"]
 
 
 class WyomingSatelliteScreenTimeoutSelect(BaseFeedbackSelectEntity):

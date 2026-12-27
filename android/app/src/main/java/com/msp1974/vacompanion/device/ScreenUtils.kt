@@ -1,5 +1,7 @@
 package com.msp1974.vacompanion.device
 
+import com.msp1974.vacompanion.ui.screensaver.ScreenSaverType
+
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.admin.DevicePolicyManager
@@ -79,10 +81,17 @@ class ScreenUtils (val context: Context, val config: APPConfig) : ContextWrapper
                 // so makes Home Assistant think nobody is looking at it.
                 setOverlay(false)
                 setScreenSaver(true)
-                BrightnessGuard.remember(context)
                 setScreenAlwaysOn(window, true)
-                setScreenAutoBrightness(false)
-                setScreenBrightness(window, 0.01f)
+                if (ScreenSaverType.lowersBrightness(config.screenSaverType)) {
+                    BrightnessGuard.remember(context)
+                    setScreenAutoBrightness(false)
+                    setScreenBrightness(window, 0.01f)
+                } else {
+                    // A screen saver to be seen (the clock): the normal brightness, which is the
+                    // night one while night mode is on.
+                    applyBrightness(window)
+                    BrightnessGuard.forget(context)
+                }
                 wakeScreen()
             }
             ScreenOnMode.OFF -> {

@@ -220,6 +220,13 @@
                     "2700": "45 minuter",
                     "3600": "60 minuter"
                 }
+            },
+            "screen_saver_type": {
+                "name": "Typ av skärmsläckare",
+                "state": {
+                    "black": "Svart skärm",
+                    "clock": "Klocka"
+                }
             }
         },
         "sensor": {
