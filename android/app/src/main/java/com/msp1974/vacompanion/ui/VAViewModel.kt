@@ -134,6 +134,7 @@ data class State(
     var darkMode: Boolean = false,
     var isDND: Boolean = false,
     var screenBlank: Boolean = true,
+    var screenSaverOverlay: Boolean = false,
 
     var appInfo: Map<String, String> = mapOf(),
     var diagnosticInfo: DiagnosticInfo = DiagnosticInfo(),
@@ -231,6 +232,7 @@ class VAViewModel @Inject constructor(
                         webViewPageLoadingStage = status.webViewPageLoadingStage,
                         cameraStreamActive = status.cameraStreamActive,
                         screenBlank = status.screenBlank,
+                        screenSaverOverlay = status.screenSaverOverlay,
                         cameraAvailability = status.cameraAvailability,
                         diagnosticInfo = currentState.diagnosticInfo.copy(
                             muted = status.isMuted
@@ -542,6 +544,10 @@ class VAViewModel @Inject constructor(
 
     fun setScreenBlank(screenOn: Boolean) {
         deviceManager.updateScreenBlankStatus(screenOn)
+    }
+
+    fun setScreenSaverOverlay(show: Boolean) {
+        deviceManager.updateScreenSaverOverlay(show)
     }
 
     fun setWebViewPageLoadingState(stage: PageLoadingStage) {

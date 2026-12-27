@@ -41,6 +41,8 @@ data class Status(
     val webViewPageLoadingStage: PageLoadingStage = PageLoadingStage.NOT_STARTED,
     val cameraStreamActive: Boolean = false,
     val screenBlank: Boolean = true,
+    // The screen saver: a black layer over the running dashboard (not the blank screen).
+    val screenSaverOverlay: Boolean = false,
     val cameraAvailability: CameraAvailability = CameraAvailability.NO_CAMERA
 )
 
@@ -134,5 +136,9 @@ class DeviceManager @Inject constructor(
 
     fun updateScreenBlankStatus(blank: Boolean) {
         _status.update { it.copy(screenBlank = blank) }
+    }
+
+    fun updateScreenSaverOverlay(show: Boolean) {
+        _status.update { it.copy(screenSaverOverlay = show) }
     }
 }

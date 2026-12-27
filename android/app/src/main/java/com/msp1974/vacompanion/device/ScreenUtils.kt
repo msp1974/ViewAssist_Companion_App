@@ -41,11 +41,23 @@ class ScreenUtils (val context: Context, val config: APPConfig) : ContextWrapper
         initBrightness = getScreenBrightness()
     }
 
-    suspend fun setScreenMode(mode: ScreenOnMode, window: Window, isDeviceAdmin: Boolean, setOverlay: (Boolean) -> Unit) {
+    /**
+     * [setOverlay] shows or hides the blank screen that replaces the dashboard (used for the screen
+     * being off); [setScreenSaver] shows or hides the screen saver, a black layer over the
+     * dashboard, which keeps running underneath.
+     */
+    suspend fun setScreenMode(
+        mode: ScreenOnMode,
+        window: Window,
+        isDeviceAdmin: Boolean,
+        setOverlay: (Boolean) -> Unit,
+        setScreenSaver: (Boolean) -> Unit,
+    ) {
         log.i("ScreenUtils - Setting screen mode: $mode")
         when (mode) {
             ScreenOnMode.ON -> {
                 setOverlay(false)
+                setScreenSaver(false)
                 setScreenAlwaysOn(window, config.screenAlwaysOn)
                 applyBrightness(window)
                 setScreenTimeout(config.screenTimeout)
@@ -53,19 +65,25 @@ class ScreenUtils (val context: Context, val config: APPConfig) : ContextWrapper
             }
             ScreenOnMode.ON_DIM -> {
                 setOverlay(false)
+                setScreenSaver(false)
                 setScreenAlwaysOn(window, true)
                 setScreenAutoBrightness(false)
                 setScreenBrightness(window, 0.01f)
                 wakeScreen()
             }
             ScreenOnMode.ON_DARK -> {
-                setOverlay(true)
+                // The screen saver: the dashboard stays up and running under a black layer, at the
+                // lowest brightness. It isn't swapped for a blank screen, which stops the page and
+                // so makes Home Assistant think nobody is looking at it.
+                setOverlay(false)
+                setScreenSaver(true)
                 setScreenAlwaysOn(window, true)
                 setScreenAutoBrightness(false)
                 setScreenBrightness(window, 0.01f)
                 wakeScreen()
             }
             ScreenOnMode.OFF -> {
+                setScreenSaver(false)
                 if (isDeviceAdmin) {
                     setPartialWakeLock()
                     lockScreen()

@@ -63,6 +63,7 @@ import com.msp1974.vacompanion.ui.components.UUIDEditDialog
 import com.msp1974.vacompanion.ui.components.VADialog
 import com.msp1974.vacompanion.ui.layouts.BlackScreen
 import com.msp1974.vacompanion.ui.layouts.ConnectionScreen
+import com.msp1974.vacompanion.ui.layouts.ScreenSaverOverlay
 import com.msp1974.vacompanion.ui.layouts.SettingsLayout
 import com.msp1974.vacompanion.ui.layouts.WebViewScreen
 import com.msp1974.vacompanion.ui.theme.AppTheme
@@ -172,13 +173,15 @@ class MainActivity : AppCompatActivity(), EventListener, ComponentCallbacks2 {
             val vaUiState by viewModel.vacaState.collectAsState()
 
             // Whatever the screen is showing that someone is using keeps the activity sensor on.
-            val dashboardShowing = !vaUiState.screenBlank && vaUiState.satelliteRunning
+            // (Not while the screen is blank or the screen saver covers it: nobody is looking.)
+            val screenVisible = !vaUiState.screenBlank && !vaUiState.screenSaverOverlay
+            val dashboardShowing = screenVisible && vaUiState.satelliteRunning
             LaunchedEffect(
-                dashboardShowing, vaUiState.showMenu, vaUiState.screenBlank, vaUiState.satelliteRunning,
+                dashboardShowing, vaUiState.showMenu, screenVisible, vaUiState.satelliteRunning,
                 vaUiState.alertDialog != null, vaUiState.onboardingDeviceId != null,
             ) {
                 ActivityEvents.hold(config, "menu", dashboardShowing && vaUiState.showMenu)
-                ActivityEvents.hold(config, "connection", !vaUiState.screenBlank && !vaUiState.satelliteRunning)
+                ActivityEvents.hold(config, "connection", screenVisible && !vaUiState.satelliteRunning)
                 ActivityEvents.hold(config, "dialog", vaUiState.alertDialog != null || vaUiState.onboardingDeviceId != null)
             }
             AppTheme(darkMode = vaUiState.darkMode, dynamicColor = false) {
@@ -212,6 +215,9 @@ class MainActivity : AppCompatActivity(), EventListener, ComponentCallbacks2 {
                                 }
                             }
                         }
+
+                        // The screen saver covers it all, and the dashboard keeps running under it.
+                        if (vaUiState.screenSaverOverlay) ScreenSaverOverlay()
 
                         vaUiState.onboardingDeviceId?.let { defaultId ->
                             UUIDEditDialog(
@@ -321,7 +327,7 @@ class MainActivity : AppCompatActivity(), EventListener, ComponentCallbacks2 {
 
     private fun currentScreenMode(): ScreenOnMode {
         return if (screen.isScreenOn()) {
-            if (viewModel.vacaState.value.screenBlank) {
+            if (viewModel.vacaState.value.screenBlank || viewModel.vacaState.value.screenSaverOverlay) {
                 ScreenOnMode.ON_DARK
             } else {
                 ScreenOnMode.ON
@@ -344,7 +350,8 @@ class MainActivity : AppCompatActivity(), EventListener, ComponentCallbacks2 {
                     mode = mode,
                     window = window,
                     isDeviceAdmin = permissions.isDeviceAdmin(),
-                    setOverlay = { viewModel.setScreenBlank(it) }
+                    setOverlay = { viewModel.setScreenBlank(it) },
+                    setScreenSaver = { viewModel.setScreenSaverOverlay(it) },
                 )
             } finally {
                 screenOffInProgress = false
@@ -558,9 +565,10 @@ class MainActivity : AppCompatActivity(), EventListener, ComponentCallbacks2 {
         Timber.d("Main Activity resumed")
         ActivityEvents.hold(config, "foreground", false)
 
-        // Only resume the webview if it should currently be visible - not while intentionally
-        // blanked (screensaver/screenSaver flag), otherwise this would wake up any autoplaying
-        // dashboard video (e.g. a live camera card) and drive media.codec CPU while blanked.
+        // Only resume the webview if it should currently be visible - not while the screen is
+        // intentionally blank (off), otherwise this would wake up any autoplaying dashboard video
+        // (e.g. a live camera card) and drive media.codec CPU while blank. (The screen saver is a
+        // layer over the running dashboard, so it is not that.)
         if (::webView.isInitialized && !viewModel.vacaState.value.screenBlank) {
             webView.onResume()
             webView.resumeTimers()
@@ -717,7 +725,10 @@ class MainActivity : AppCompatActivity(), EventListener, ComponentCallbacks2 {
                     }
                     // applyBrightness() picks night mode's brightness over these while night mode is on.
                     "screenAutoBrightness", "screenBrightness", "nightMode", "brightnessNightMode" -> {
-                        if (screen.isScreenOn() and !viewModel.vacaState.value.screenBlank) {
+                        // Not while the screen is blank or the screen saver is showing: they keep the
+                        // brightness at its lowest.
+                        val state = viewModel.vacaState.value
+                        if (screen.isScreenOn() and !state.screenBlank and !state.screenSaverOverlay) {
                             screen.applyBrightness(window)
                         }
                     }

@@ -32,7 +32,7 @@ There are 3 Gradle modules (`settings.gradle.kts`):
 `MainActivity` hosts a single Compose tree that switches between:
 - **ConnectionScreen** — shown before the satellite/webview is up (status text, connection state).
 - **WebViewScreen** — the actual kiosk view once the satellite has started, loading the Home Assistant dashboard URL via a `CustomWebView`. `SettingsLayout` overlays this when the on-device settings menu is open.
-- **BlackScreen** — shown when the screen is intentionally blanked (screensaver / `screenSaver` config flag).
+- **BlackScreen** — replaces the dashboard when the screen is intentionally blank (the simulated "off"). The screen saver (`screenSaver` config flag, `ScreenOnMode.ON_DARK`) is different: `ScreenSaverOverlay`, a black layer drawn over whatever is showing in the same Activity, at minimum brightness, which takes the touches. The dashboard keeps running under it (its page stays visible, so Home Assistant stays connected); BlackScreen stops and hides the WebView.
 
 State is centralized in `VAViewModel` (`ui/VAViewModel.kt`) via a single `vacaState` `StateFlow`, and cross-cutting settings/events flow through `APPConfig.eventBroadcaster` (an `EventNotifier`/`EventListener` pub-sub — see `utils/Events.kt`), which both `MainActivity` and `Satellite` subscribe to for things like screen mode, dark mode, mute state, etc. Don't wire new cross-component state through direct references between `MainActivity`/`Satellite`/`VAViewModel` — go through `config.eventBroadcaster` or `BroadcastSender` (`broadcasts/BroadcastSender.kt`, backed by `LocalBroadcastManager` + explicit `Context.registerReceiver`) the way existing code does.
 
