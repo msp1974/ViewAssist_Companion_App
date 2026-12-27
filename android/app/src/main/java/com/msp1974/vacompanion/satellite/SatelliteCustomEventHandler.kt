@@ -2,7 +2,10 @@ package com.msp1974.vacompanion.satellite
 
 import android.content.Context
 import android.media.AudioManager
+import com.msp1974.vacompanion.device.AudioVolumeManager
 import com.msp1974.vacompanion.device.DeviceManager
+import com.msp1974.vacompanion.device.LinkedVolume
+import com.msp1974.vacompanion.device.VolumeMix
 import com.msp1974.vacompanion.device.VolumeManager
 import com.msp1974.vacompanion.utils.Event
 import com.msp1974.vacompanion.utils.EventListener
@@ -33,6 +36,7 @@ class SatelliteCustomEventHandler(
 ): EventListener {
 
     val volumeManager = VolumeManager(context)
+    internal val linkedVolume = LinkedVolume(deviceManager.config, AudioVolumeManager(context))
     val config = deviceManager.config
 
     private val serviceStarted = CompletableDeferred<Int>()
@@ -70,11 +74,24 @@ class SatelliteCustomEventHandler(
     // properties only notify on a change from their in-memory default, so push the volumes to the
     // device explicitly once they have arrived.
     fun applyVolumes() {
-        if (!SoundControl.isDoNotDisturbEnabled(context)) {
-            volumeManager.setVolume(AudioManager.STREAM_NOTIFICATION, config.notificationVolume)
+        linkedVolume.detectIfNeeded()
+        if (linkedVolume.active) {
+            // Setting the notification volume would only be overwritten by the music volume.
+            linkedVolume.apply()
+        } else {
+            if (!SoundControl.isDoNotDisturbEnabled(context)) {
+                volumeManager.setVolume(AudioManager.STREAM_NOTIFICATION, config.notificationVolume)
+            }
+            volumeManager.setVolume(AudioManager.STREAM_MUSIC, config.musicVolume)
         }
-        volumeManager.setVolume(AudioManager.STREAM_MUSIC, config.musicVolume)
-        volumeManager.setVolume(AudioManager.STREAM_ALARM, config.alarmVolume)
+        setAlarmVolume(config.alarmVolume)
+    }
+
+    private fun setAlarmVolume(wanted: Int) {
+        val max = AudioVolumeManager(context).getStreamMaxVolume(AudioManager.STREAM_ALARM)
+        val index = VolumeMix.alarmIndex(wanted, max)
+        if (index != wanted) Timber.i("Alarm volume $wanted would be too quiet to hear, using $index (of $max)")
+        volumeManager.setVolume(AudioManager.STREAM_ALARM, index)
     }
 
     override fun onEventTriggered(event: Event) {
@@ -87,17 +104,16 @@ class SatelliteCustomEventHandler(
                     Timber.e("Error setting muted: ${e.message.toString()}")
                 }
             }
-            "notificationVolume" -> {
+            "notificationVolume", "musicVolume" -> if (linkedVolume.active) {
+                if (!linkedVolume.updatingSettings) linkedVolume.apply()
+            } else if (event.eventName == "musicVolume") {
+                volumeManager.setVolume(AudioManager.STREAM_MUSIC, event.newValue as Int)
+            } else {
                 if (!SoundControl.isDoNotDisturbEnabled(context)) {
                     volumeManager.setVolume(AudioManager.STREAM_NOTIFICATION, event.newValue as Int)
                 }
             }
-            "musicVolume" -> {
-                volumeManager.setVolume(AudioManager.STREAM_MUSIC, event.newValue as Int)
-            }
-            "alarmVolume" -> {
-                volumeManager.setVolume(AudioManager.STREAM_ALARM, event.newValue as Int)
-            }
+            "alarmVolume" -> setAlarmVolume(event.newValue as Int)
             "wakeWord", "wakeWord2", "wakeWordSound", "wakeWordSound2", "wakeWordThreshold", "wakeWordEngine" -> {
                 scope.launch {
                     satellite.restartWakeWordDetection()

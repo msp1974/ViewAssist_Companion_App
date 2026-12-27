@@ -108,6 +108,8 @@ class MusicPlayerService : Service(), EventListener {
             Handler(Looper.getMainLooper()).post {
                 mediaPlayer?.setPreferredAudioDevice(AudioOutputRouter.resolvePreferredDevice(this, config))
             }
+        } else if (event.eventName == "musicGain") {
+            Handler(Looper.getMainLooper()).post { setPlayerVolume(currentOutputVolume) }
         } else if (event.eventName == "sendspinPlaybackStarted") {
             // Sendspin began streaming: stop the music player so the two don't play together.
             Handler(Looper.getMainLooper()).post {
@@ -389,7 +391,8 @@ class MusicPlayerService : Service(), EventListener {
 
     /** The only place that should assign [ExoPlayer.volume] - keeps [currentOutputVolume] in sync. */
     private fun setPlayerVolume(volume: Float) {
-        mediaPlayer?.volume = volume
+        // musicGain is below 1 only on a device whose music and voice volumes are linked (#281)
+        mediaPlayer?.volume = volume * config.musicGain
         currentOutputVolume = volume
     }
 

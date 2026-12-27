@@ -486,7 +486,8 @@ class SendspinPlayer(
     // ---- Gain / ducking ------------------------------------------------------------------
 
     private fun applyGain() {
-        val level = volume / 100f
+        // musicGain is below 1 only where the music and voice volumes are linked (#281)
+        val level = volume / 100f * config.musicGain
         val effective = when {
             muted -> 0f
             ducked -> minOf(level, duckRampGain)
@@ -568,6 +569,7 @@ class SendspinPlayer(
             }
             "audioOutputId" ->
                 output.setPreferredDevice(AudioOutputRouter.resolvePreferredDevice(context, config))
+            "musicGain" -> applyGain()
             // A set-volume action while Sendspin is the thing playing (0-100).
             "sendspinSetVolume" -> (event.newValue as? Float)?.let { setVolumeFromDevice(it.toInt()) }
             // A transport button on the now-playing overlay.

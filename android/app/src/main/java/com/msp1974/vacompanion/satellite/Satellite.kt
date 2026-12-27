@@ -215,14 +215,23 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
         eventHandler.applyVolumes()
 
         volumeObserver =VolumeObserver(context) { musicVolume, notificationVolume, alarmVolume ->
-            if (config.musicVolume != musicVolume) {
-                config.musicVolume = musicVolume
-                sendSetting("music_volume", musicVolume)
-            }
+            if (eventHandler.linkedVolume.active) {
+                // One system volume for both: only a change from outside the app (a volume key)
+                // reaches here as something other than what was set, and moves both settings.
+                eventHandler.linkedVolume.onSystemVolume(musicVolume)?.let { (music, voice) ->
+                    sendSetting("music_volume", music)
+                    sendSetting("notification_volume", voice)
+                }
+            } else {
+                if (config.musicVolume != musicVolume) {
+                    config.musicVolume = musicVolume
+                    sendSetting("music_volume", musicVolume)
+                }
 
-            if (config.notificationVolume != notificationVolume) {
-                config.notificationVolume = notificationVolume
-                sendSetting("notification_volume", notificationVolume)
+                if (config.notificationVolume != notificationVolume) {
+                    config.notificationVolume = notificationVolume
+                    sendSetting("notification_volume", notificationVolume)
+                }
             }
 
             if (config.alarmVolume != alarmVolume) {

@@ -62,6 +62,8 @@ class VoicePlayerService : Service(), EventListener {
     override fun onEventTriggered(event: Event) {
         if (event.eventName == "audioOutputId") {
             mediaPlayer?.setPreferredDevice(AudioOutputRouter.resolvePreferredDevice(this, config))
+        } else if (event.eventName == "voiceGain") {
+            mediaPlayer?.setVolume(config.voiceGain)
         }
     }
 
@@ -107,7 +109,7 @@ class VoicePlayerService : Service(), EventListener {
         // As createPlayer() reads them. AudioFormat.getFrameSizeInBytes() needs Android 10.
         frameBytes = (if (width == 2) 2 else 1) * (if (channels == 1) 1 else 2)
         mediaPlayer = createPlayer(rate, width, channels)
-        mediaPlayer?.setVolume(1.0f)
+        mediaPlayer?.setVolume(config.voiceGain)
 
         try {
             mediaPlayer?.play()
@@ -213,7 +215,7 @@ class VoicePlayerService : Service(), EventListener {
 
                     AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
                         hasAudioFocus = false
-                        mediaPlayer?.setVolume(0.2f)
+                        mediaPlayer?.setVolume(0.2f * config.voiceGain)
                     }
                 }
             }

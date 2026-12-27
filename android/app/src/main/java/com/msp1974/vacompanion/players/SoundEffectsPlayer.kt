@@ -153,6 +153,8 @@ class SoundEffectsPlayer(val context: Context, val config: APPConfig) : EventLis
                         player.prepare()
                     }
                     player.seekTo(0)
+                    // Below 1 only where the voice and music volumes are linked (#281)
+                    player.volume = config.voiceGain
                     player.play()
                 } else {
                     // Fallback for non-prepared sounds
@@ -173,6 +175,7 @@ class SoundEffectsPlayer(val context: Context, val config: APPConfig) : EventLis
                             if (activeAdhocPlayer == adhocPlayer) activeAdhocPlayer = null
                         }
                     })
+                    adhocPlayer.volume = config.voiceGain
                     adhocPlayer.prepare()
                     adhocPlayer.play()
                 }

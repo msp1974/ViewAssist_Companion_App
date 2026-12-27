@@ -204,6 +204,22 @@ class APPConfig @Inject constructor(val context: Context) {
         onValueChangedListener(property, oldValue, newValue)
     }
 
+    // Set only on a device whose firmware ties the voice volume to the music volume (see
+    // device/VolumeMix.kt and LinkedVolume): the system volume is then one value and each of
+    // these is the factor the players that make that sound apply to it. 1 everywhere else.
+    var musicGain: Float by Delegates.observable(1f) { property, oldValue, newValue ->
+        onValueChangedListener(property, oldValue, newValue)
+    }
+
+    var voiceGain: Float by Delegates.observable(1f) { property, oldValue, newValue ->
+        onValueChangedListener(property, oldValue, newValue)
+    }
+
+    /** "yes" or "no" once detected - a property of the device's firmware, so kept for good. */
+    var volumeStreamsLinked: String
+        get() = this.sharedPrefs.getString("volume_streams_linked", "") ?: ""
+        set(value) = this.sharedPrefs.edit { putString("volume_streams_linked", value) }
+
     var duckingVolume: Int by Delegates.observable(DEFAULT_DUCKING_VOLUME) { property, oldValue, newValue ->
         onValueChangedListener(property, oldValue, newValue)
     }
