@@ -97,9 +97,10 @@ class ActivitySensor(
     private fun trigger(source: String) {
         Timber.i("Activity detected: $source")
         tracker.trigger()
-        // Someone is here: end the screen saver. A touch is left to the "Touch ends screen saver"
-        // setting (the touch itself is what the overlay takes).
-        if (config.screenSaver && (source != "touch" || config.screenSaverDisableOnTouch)) {
+        // Someone is here: end the screen saver, for the triggers that would also switch the screen on.
+        if (config.screenSaver && endsScreenSaver(
+                source, config.screenOnWakeWord, config.screenOnBump, config.screenOnMotion, config.screenOnProximity
+            )) {
             Timber.i("Activity detected: ending the screen saver")
             config.screenSaver = false
         }

@@ -112,6 +112,20 @@ fun shouldStartScreenSaver(enabled: Boolean, screenOn: Boolean, screenSaverOn: B
     enabled && screenOn && !screenSaverOn
 
 /**
+ * Whether an activity trigger ends a running screen saver. The ones that also switch the screen on
+ * follow their own "screen on with..." setting; everything else (a touch, a key, the dashboard
+ * changing path, the quick actions, a voice response...) always ends it.
+ */
+fun endsScreenSaver(source: String, onWakeWord: Boolean, onBump: Boolean, onMotion: Boolean, onProximity: Boolean): Boolean =
+    when (source) {
+        "wake_word" -> onWakeWord
+        "bump" -> onBump
+        "motion" -> onMotion
+        "proximity near" -> onProximity
+        else -> true
+    }
+
+/**
  * How the rest of the app reports activity: through the config's event broadcaster like other
  * cross-cutting state, so nothing needs a reference to the sensor.
  */

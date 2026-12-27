@@ -668,7 +668,7 @@ class MainActivity : AppCompatActivity(), EventListener, ComponentCallbacks2 {
     override fun dispatchTouchEvent(ev: MotionEvent?): Boolean {
         // Every touch reaches here, whether it ends up a swipe, a tap or a navigation.
         if (ev?.actionMasked == MotionEvent.ACTION_DOWN) ActivityEvents.trigger(config, "touch")
-        if (config.screenSaver && config.screenSaverDisableOnTouch) {
+        if (config.screenSaver) {
             config.screenSaver = false
         }
         return super.dispatchTouchEvent(ev)

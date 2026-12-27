@@ -59,9 +59,6 @@ fun displayConfig(vm: VAViewModel): ConfigSection {
                 "Keep the dashboard running while the screen saver shows (uses more battery). Off: it pauses, and starts again when the screen saver ends",
                 Icons.Default.Bedtime, key = "screen_saver_keeps_webview",
                 get = { c.screenSaverKeepsWebView }, set = { c.screenSaverKeepsWebView = it }),
-            ConfigItem.Toggle(SCREEN, "Touch ends screen saver", null, Icons.Default.TouchApp,
-                key = "screen_saver_disable_on_touch", get = { c.screenSaverDisableOnTouch },
-                set = { c.screenSaverDisableOnTouch = it }),
 
             ConfigItem.Toggle(APPEARANCE, "Dark mode", null, Icons.Default.DarkMode,
                 key = "dark_mode", get = { c.darkMode }, set = { c.darkMode = it }),

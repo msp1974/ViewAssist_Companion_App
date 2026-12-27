@@ -429,10 +429,6 @@ class APPConfig @Inject constructor(val context: Context) {
         onValueChangedListener(property, oldValue, newValue)
     }
 
-    var screenSaverDisableOnTouch: Boolean by Delegates.observable(true) { property, oldValue, newValue ->
-        onValueChangedListener(property, oldValue, newValue)
-    }
-
     var screenOrientationMode: String by Delegates.observable("auto") { property, oldValue, newValue ->
         onValueChangedListener(property, oldValue, newValue)
     }
@@ -744,7 +740,6 @@ class APPConfig @Inject constructor(val context: Context) {
                 screenSaver = saver
             }
         }
-        settings["screen_saver_disable_on_touch"]?.jsonPrimitive?.booleanOrNull?.let { screenSaverDisableOnTouch = it }
         settings["screen_orientation_mode"]?.jsonPrimitive?.contentOrNull?.let { screenOrientationMode = it }
         settings["continue_conversation"]?.jsonPrimitive?.booleanOrNull?.let { continueConversation = it }
         settings["suppress_wake_sound"]?.jsonPrimitive?.booleanOrNull?.let { suppressWakeSound = it }

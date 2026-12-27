@@ -149,6 +149,14 @@ class ActivityTrackerTest {
 
 class ShouldStartScreenSaverTest {
     @Test fun startsOnlyWhenWantedTheScreenIsOnAndTheSaverIsNot() {
+        assertTrue(endsScreenSaver("touch", false, false, false, false))
+        assertTrue(endsScreenSaver("path changed to /x", false, false, false, false))
+        assertFalse(endsScreenSaver("bump", false, false, false, false))
+        assertTrue(endsScreenSaver("bump", false, true, false, false))
+        assertFalse(endsScreenSaver("wake_word", false, true, true, true))
+        assertTrue(endsScreenSaver("wake_word", true, false, false, false))
+        assertFalse(endsScreenSaver("motion", true, true, false, true))
+        assertTrue(endsScreenSaver("proximity near", false, false, false, true))
         assertTrue(shouldStartScreenSaver(enabled = true, screenOn = true, screenSaverOn = false))
         assertFalse(shouldStartScreenSaver(enabled = false, screenOn = true, screenSaverOn = false))
         assertFalse(shouldStartScreenSaver(enabled = true, screenOn = false, screenSaverOn = false))
