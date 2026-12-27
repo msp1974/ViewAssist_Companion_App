@@ -242,6 +242,10 @@ class CustomWebView @JvmOverloads constructor(
             "window.externalAuthSetToken(false);"
         }
         view.evaluateJavascript(script, null)
+        // A dashboard in an iframe asks for a token the same way and waits for its own callback
+        // (#197, see FrameAuth), which the call above does not reach.
+        val expiresIn = ((config.tokenExpiry - System.currentTimeMillis()) / 1000).toInt().coerceAtLeast(0)
+        view.evaluateJavascript(FrameAuth.deliveryScript(success, config.accessToken, expiresIn), null)
     }
 
     val viewAssistEventHandler = object : ViewAssistCallback {
