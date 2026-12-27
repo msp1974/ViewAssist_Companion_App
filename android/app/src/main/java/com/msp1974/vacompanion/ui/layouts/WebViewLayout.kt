@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.msp1974.vacompanion.device.sensors.ActivityEvents
 import com.msp1974.vacompanion.settings.PageLoadingStage
 import com.msp1974.vacompanion.ui.VAViewModel
 import com.msp1974.vacompanion.ui.components.DiagnosticBar
@@ -48,6 +49,21 @@ fun WebViewScreen (webView: CustomWebView, vaViewModel: VAViewModel = viewModel(
     var showServerDisconnectedDialog by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState()
     val density = LocalDensity.current
+
+    // The quick actions sheet and the disconnected dialog are windows of their own, so touches in
+    // them don't reach the activity: opening one counts, and while open it keeps the device active.
+    val quickActionsOpen = showBottomSheet && vaViewModel.config.enableQuickActions
+    DisposableEffect(quickActionsOpen) {
+        if (quickActionsOpen) {
+            ActivityEvents.trigger(vaViewModel.config, "quick_actions")
+            ActivityEvents.hold(vaViewModel.config, "quick_actions", true)
+        }
+        onDispose { ActivityEvents.hold(vaViewModel.config, "quick_actions", false) }
+    }
+    DisposableEffect(showServerDisconnectedDialog) {
+        if (showServerDisconnectedDialog) ActivityEvents.hold(vaViewModel.config, "disconnected_dialog", true)
+        onDispose { ActivityEvents.hold(vaViewModel.config, "disconnected_dialog", false) }
+    }
 
     // WebViewScreen is only ever composed while the dashboard should actually be visible (see
     // MainActivity's screenBlank/satelliteRunning when-block) - use that composition lifecycle to

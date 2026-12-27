@@ -51,6 +51,7 @@ class SensorManager(
             "mic_input" to MicInputSensor(context),
             "audio_output" to AudioOutputSensor(context),
             "next_alarm" to NextAlarmSensor(context),
+            "activity" to ActivitySensor(context, config),
         )
 
         // Start sensors
@@ -76,7 +77,27 @@ class SensorManager(
         }
     }
 
+    // What the activity sensor (#314) counts that comes from a sensor: a charger plugged in or out
+    // and a turn of the device. Only a change counts, not each repeat of the same reading.
+    private var lastCharging: Boolean? = null
+    private var lastOrientation: String? = null
+
+    private fun reportActivity(data: Any) {
+        val config = deviceManager.config
+        when (data) {
+            is BatteryState -> {
+                if (lastCharging != null && lastCharging != data.isCharging) ActivityEvents.trigger(config, "charger")
+                lastCharging = data.isCharging
+            }
+            is String -> {
+                if (lastOrientation != null && lastOrientation != data) ActivityEvents.trigger(config, "orientation")
+                lastOrientation = data
+            }
+        }
+    }
+
     private fun handleSensorUpdate(id: String, data: Any) {
+        if (id == "battery" || id == "orientation") reportActivity(data)
         synchronized(pendingUpdates) {
             when (data) {
                 is BatteryState -> {

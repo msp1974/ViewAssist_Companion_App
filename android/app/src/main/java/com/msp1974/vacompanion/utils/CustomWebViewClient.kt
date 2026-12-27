@@ -25,6 +25,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import androidx.core.net.toUri
 import androidx.lifecycle.viewModelScope
 import com.msp1974.vacompanion.device.authentication.AuthenticationException
+import com.msp1974.vacompanion.device.sensors.ActivityEvents
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -67,6 +68,13 @@ class CustomWebViewClient(val viewModel: VAViewModel): WebViewClientCompat()  {
     // browser on the device.
     @Volatile
     private var loginInProgress = false
+        set(value) {
+            if (field != value) {
+                field = value
+                // Someone signing in is using the device (#314).
+                ActivityEvents.hold(config, "sign_in", value)
+            }
+        }
 
     // Blank if the configured address can't be parsed, which matches no page.
     private fun haBaseUrl(): String =

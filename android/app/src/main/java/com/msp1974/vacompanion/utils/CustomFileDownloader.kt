@@ -15,6 +15,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onStart
+import com.msp1974.vacompanion.device.sensors.ActivityEvents
 import timber.log.Timber
 import java.io.File
 import java.io.FileOutputStream
@@ -180,7 +183,13 @@ class CustomFileDownloader(private val context: Context, val deviceManager: Devi
     /**
      * Generic download helper.
      */
-    private fun downloadFileGeneric(targetDir: Path, url: String, fileName: String): Flow<DownloadStatus> = flow {
+    private fun downloadFileGeneric(targetDir: Path, url: String, fileName: String): Flow<DownloadStatus> =
+        downloadFile(targetDir, url, fileName)
+            // The device stays active while it is downloading (#314).
+            .onStart { ActivityEvents.hold(deviceManager.config, "download:$fileName", true) }
+            .onCompletion { ActivityEvents.hold(deviceManager.config, "download:$fileName", false) }
+
+    private fun downloadFile(targetDir: Path, url: String, fileName: String): Flow<DownloadStatus> = flow {
         if (!targetDir.exists()) {
             try {
                 targetDir.createDirectories()

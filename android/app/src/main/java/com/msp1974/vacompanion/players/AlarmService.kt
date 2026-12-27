@@ -25,6 +25,7 @@ import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioTrackBufferSizeProvider
 import com.msp1974.vacompanion.audio.AudioOutputRouter
 import com.msp1974.vacompanion.device.DeviceManager
+import com.msp1974.vacompanion.device.sensors.ActivityEvents
 import com.msp1974.vacompanion.utils.Event
 import com.msp1974.vacompanion.utils.EventListener
 import dagger.hilt.android.AndroidEntryPoint
@@ -54,6 +55,7 @@ class AlarmService : Service(), EventListener {
         sInstance = this
         audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
         config.eventBroadcaster.addListener(this)
+        ActivityEvents.hold(config, "alarm", true)
     }
 
     override fun onEventTriggered(event: Event) {
@@ -212,6 +214,7 @@ class AlarmService : Service(), EventListener {
     }
 
     override fun onDestroy() {
+        ActivityEvents.hold(config, "alarm", false)
         config.eventBroadcaster.removeListener(this)
         stop()
         abandonAudioFocus()

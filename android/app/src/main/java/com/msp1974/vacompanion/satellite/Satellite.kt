@@ -24,6 +24,7 @@ import com.msp1974.vacompanion.device.camera.CameraAvailability
 import com.msp1974.vacompanion.device.camera.MotionDetector
 import com.msp1974.vacompanion.device.DeviceManager
 import com.msp1974.vacompanion.device.VolumeObserver
+import com.msp1974.vacompanion.device.sensors.ActivityEvents
 import com.msp1974.vacompanion.ui.DiagnosticInfo
 import com.msp1974.vacompanion.audio.AudioInRouter
 import com.msp1974.vacompanion.utils.Event
@@ -651,6 +652,7 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
                 startLegacyCapture()
             }
 
+            ActivityEvents.trigger(config, "wake_word")
             // if wake up on ww, send event
             if (config.screenOnWakeWord) {
                 config.screenOn = true
@@ -681,6 +683,7 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
     }
 
     private fun notifyPipelineCompleted() {
+        ActivityEvents.hold(config, "voice", false)
         config.eventBroadcaster.notifyEvent(Event(VacaUdpBroadcast.EVENT_PIPELINE_COMPLETED, "", ""))
     }
 
@@ -916,6 +919,9 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
         }
         restartOnContinueConversation = false
         audioPipeline = pipeline
+        // A voice interaction keeps the device active until it ends (notifyPipelineCompleted).
+        ActivityEvents.trigger(config, "voice_start")
+        ActivityEvents.hold(config, "voice", true)
         if (connectionOffer != null && connectionOffer !== wakeWordAudioOffer) {
             pipeline.stop()
         } else {
@@ -975,6 +981,9 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
     @OptIn(ExperimentalAtomicApi::class)
     private suspend fun handleAction(action: String, packet: WyomingPacket) {
         Timber.d("Action received: $action")
+        // Only the ones a person would notice, not refreshes, settings and the like that an
+        // automation can send all day.
+        if (action in ACTIVITY_ACTIONS) ActivityEvents.trigger(config, "action_$action")
         runCatching {
             val payloadStr = packet.getProp("payload")
             when (action) {
@@ -1331,6 +1340,8 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
     }
 
     companion object {
+        // Actions from Home Assistant that count as activity (#314).
+        private val ACTIVITY_ACTIONS = setOf("wake", "navigate", "interrupt", "toast-message", "play", "pause", "stop")
         fun isoNow(): String = DateTimeFormatter.ISO_INSTANT.format(Instant.now())
 
         private const val AUDIO_DEVICE_DEBOUNCE_MS = 1000L

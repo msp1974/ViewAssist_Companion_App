@@ -12,6 +12,7 @@ import android.os.IBinder
 import androidx.media3.common.util.UnstableApi
 import com.msp1974.vacompanion.audio.AudioOutputRouter
 import com.msp1974.vacompanion.device.DeviceManager
+import com.msp1974.vacompanion.device.sensors.ActivityEvents
 import com.msp1974.vacompanion.utils.Event
 import com.msp1974.vacompanion.utils.EventListener
 import dagger.hilt.android.AndroidEntryPoint
@@ -34,7 +35,14 @@ class VoicePlayerService : Service(), EventListener {
     var hasAudioFocus = false
 
     var isReady = false
+    // While audio is being written, the device is in use (#314).
     var isPlaying = false
+        set(value) {
+            if (field != value) {
+                field = value
+                ActivityEvents.hold(config, "voice_playback", value)
+            }
+        }
 
     // Frames accepted by the current track, to tell how much is still to be played at the end.
     @Volatile private var framesWritten = 0L

@@ -46,6 +46,9 @@
             },
             "motion_detected": {
                 "name": "Rörelse"
+            },
+            "activity": {
+                "name": "Aktivitet"
             }
         },
         "button": {
@@ -200,6 +203,20 @@
                     "none": "Av",
                     "motion": "Rörelse",
                     "face": "Ansikte"
+                }
+            },
+            "activity_timeout": {
+                "name": "Tidsgräns för aktivitet",
+                "state": {
+                    "30": "30 sekunder",
+                    "60": "1 minut",
+                    "120": "2 minuter",
+                    "300": "5 minuter",
+                    "600": "10 minuter",
+                    "900": "15 minuter",
+                    "1800": "30 minuter",
+                    "3600": "1 timme",
+                    "0": "Aldrig"
                 }
             }
         },

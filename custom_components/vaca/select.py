@@ -64,6 +64,7 @@ async def async_setup_entry(
         WyomingSatelliteWakeWordSound2Select(device),
         WyomingSatelliteAlarmSoundSelect(device),
         WyomingSatelliteScreenTimeoutSelect(device),
+        WyomingSatelliteActivityTimeoutSelect(device),
         WyomingSatelliteScreenOrientationModeSelect(device),
         WyomingSatelliteAudioInputSelect(device),
         WyomingSatelliteAudioOutputSelect(device),
@@ -365,6 +366,28 @@ class WyomingSatelliteWakeWordSoundSelect(BaseFeedbackSelectEntity):
     def _option_setting_value_convert(self, setting_value: str) -> str:
         """Convert the setting value to the format expected by the device."""
         return setting_value.lower().replace("_", " ").title()
+
+
+class WyomingSatelliteActivityTimeoutSelect(BaseFeedbackSelectEntity):
+    """Entity for how long with nothing happening before the Activity sensor goes off."""
+
+    entity_description = SelectEntityDescription(
+        key="activity_timeout",
+        translation_key="activity_timeout",
+        entity_category=EntityCategory.CONFIG,
+        icon="mdi:timer-outline",
+    )
+    _attr_default_option = "60"
+    # Seconds; 0 means never go off.
+    _attr_options = ["30", "60", "120", "300", "600", "900", "1800", "3600", "0"]
+
+    def _option_value_convert(self, option: str) -> int:
+        """Convert the option to the number of seconds the device expects."""
+        return int(option)
+
+    def _option_setting_value_convert(self, setting_value: Any) -> str:
+        """Convert the number of seconds the device reports to an option."""
+        return str(setting_value)
 
 
 class WyomingSatelliteScreenTimeoutSelect(BaseFeedbackSelectEntity):

@@ -17,8 +17,10 @@ import android.content.res.Configuration
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.os.StrictMode
 import android.provider.Settings
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ViewGroup
 import android.widget.Toast
@@ -37,6 +39,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -50,6 +53,7 @@ import com.msp1974.vacompanion.broadcasts.BroadcastSender
 import com.msp1974.vacompanion.device.DeviceManager
 import com.msp1974.vacompanion.device.ScreenOnMode
 import com.msp1974.vacompanion.device.ScreenUtils
+import com.msp1974.vacompanion.device.sensors.ActivityEvents
 import com.msp1974.vacompanion.service.VAForegroundService
 import com.msp1974.vacompanion.settings.BackgroundTaskStatus
 import com.msp1974.vacompanion.settings.PageLoadingStage
@@ -166,6 +170,17 @@ class MainActivity : AppCompatActivity(), EventListener, ComponentCallbacks2 {
 
         setContent {
             val vaUiState by viewModel.vacaState.collectAsState()
+
+            // Whatever the screen is showing that someone is using keeps the activity sensor on.
+            val dashboardShowing = !vaUiState.screenBlank && vaUiState.satelliteRunning
+            LaunchedEffect(
+                dashboardShowing, vaUiState.showMenu, vaUiState.screenBlank, vaUiState.satelliteRunning,
+                vaUiState.alertDialog != null, vaUiState.onboardingDeviceId != null,
+            ) {
+                ActivityEvents.hold(config, "menu", dashboardShowing && vaUiState.showMenu)
+                ActivityEvents.hold(config, "connection", !vaUiState.screenBlank && !vaUiState.satelliteRunning)
+                ActivityEvents.hold(config, "dialog", vaUiState.alertDialog != null || vaUiState.onboardingDeviceId != null)
+            }
             AppTheme(darkMode = vaUiState.darkMode, dynamicColor = false) {
                 Scaffold(
                     snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -425,6 +440,7 @@ class MainActivity : AppCompatActivity(), EventListener, ComponentCallbacks2 {
         registerReceiver(satelliteBroadcastReceiver, screenIntentFilter)
 
 
+
         config.eventBroadcaster.addListener(this)
         config.currentActivity = "Main"
 
@@ -488,6 +504,8 @@ class MainActivity : AppCompatActivity(), EventListener, ComponentCallbacks2 {
                     }
                 }
                 Intent.ACTION_SCREEN_OFF -> {
+                    // Nobody is using another app with the screen off.
+                    ActivityEvents.hold(config, "foreground", false)
                     //Handles if screen off by hardware button or timeout
                     if (config.screenOn) {
                         config.screenOn = false
@@ -538,6 +556,7 @@ class MainActivity : AppCompatActivity(), EventListener, ComponentCallbacks2 {
     override fun onResume() {
         super.onResume()
         Timber.d("Main Activity resumed")
+        ActivityEvents.hold(config, "foreground", false)
 
         // Only resume the webview if it should currently be visible - not while intentionally
         // blanked (screensaver/screenSaver flag), otherwise this would wake up any autoplaying
@@ -565,6 +584,12 @@ class MainActivity : AppCompatActivity(), EventListener, ComponentCallbacks2 {
 
     override fun onPause() {
         Timber.d("Main Activity paused")
+        // Another app has the screen (one opened from the App Launcher, Android's settings...): that
+        // is someone using the device. Not when the screen has simply gone off, or for a rotation.
+        val screenInteractive = (getSystemService(POWER_SERVICE) as PowerManager).isInteractive
+        if (screenInteractive && !isChangingConfigurations && !isFinishing) {
+            ActivityEvents.hold(config, "foreground", true)
+        }
         // Stop any WebView processing (including in-page video/WebRTC decode) while not visible,
         // rather than relying on the view merely being detached from the window.
         if (::webView.isInitialized) {
@@ -588,7 +613,14 @@ class MainActivity : AppCompatActivity(), EventListener, ComponentCallbacks2 {
         }
     }
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) ActivityEvents.trigger(config, "key")
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun dispatchTouchEvent(ev: MotionEvent?): Boolean {
+        // Every touch reaches here, whether it ends up a swipe, a tap or a navigation.
+        if (ev?.actionMasked == MotionEvent.ACTION_DOWN) ActivityEvents.trigger(config, "touch")
         if (config.screenSaver && config.screenSaverDisableOnTouch) {
             config.screenSaver = false
         }

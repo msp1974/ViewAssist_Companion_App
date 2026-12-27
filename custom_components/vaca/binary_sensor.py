@@ -41,7 +41,10 @@ async def async_setup_entry(
     # Setup is only forwarded for satellites
     assert item.device is not None
 
-    entities = [WyomingSatelliteConnectedBinarySensor(device)]
+    entities = [
+        WyomingSatelliteConnectedBinarySensor(device),
+        WyomingSatelliteActivityBinarySensor(device),
+    ]
 
     if capabilities := device.capabilities:
         if capabilities.get("has_battery"):
@@ -95,6 +98,23 @@ class _WyomingSatelliteDeviceBinarySensorBase(
                     sensors[self.entity_description.key]
                 )
                 self.async_write_ha_state()
+
+
+class WyomingSatelliteActivityBinarySensor(_WyomingSatelliteDeviceBinarySensorBase):
+    """Entity for whether someone is using the device.
+
+    On after a touch, a wake word, a voice response and so on, and while the menu or a dialog is
+    open; off once the activity timeout passes with nothing happening.
+    """
+
+    # The device reports it when it connects, and an old value would be wrong.
+    _dont_restore_state = True
+    _attr_is_on = True
+    entity_description = BinarySensorEntityDescription(
+        key="activity",
+        translation_key="activity",
+        icon="mdi:gesture-tap",
+    )
 
 
 class WyomingSatelliteConnectedBinarySensor(VASatelliteEntity, BinarySensorEntity):

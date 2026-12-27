@@ -408,6 +408,11 @@ class APPConfig @Inject constructor(val context: Context) {
         onValueChangedListener(property, oldValue, newValue)
     }
 
+    // Seconds with nothing happening before the activity sensor goes inactive; 0 = never (#314).
+    var activityTimeout: Int by Delegates.observable(DEFAULT_ACTIVITY_TIMEOUT) { property, oldValue, newValue ->
+        onValueChangedListener(property, oldValue, newValue)
+    }
+
     var screenSaver: Boolean by Delegates.observable(false) { property, oldValue, newValue ->
         onValueChangedListener(property, oldValue, newValue)
     }
@@ -707,6 +712,7 @@ class APPConfig @Inject constructor(val context: Context) {
         settings["motion_detection_sensitivity"]?.jsonPrimitive?.intOrNull?.let { motionDetectionSensitivity = it }
         settings["screen_timeout"]?.jsonPrimitive?.intOrNull?.let { screenTimeout = it * 1000 }
         settings["bump_sensitivity"]?.jsonPrimitive?.floatOrNull?.let { bumpSensitivity = it / 10 }
+        settings["activity_timeout"]?.jsonPrimitive?.intOrNull?.let { activityTimeout = it.coerceAtLeast(0) }
         settings["screen_saver"]?.jsonPrimitive?.booleanOrNull?.let { screenSaver = it }
         settings["screen_saver_disable_on_touch"]?.jsonPrimitive?.booleanOrNull?.let { screenSaverDisableOnTouch = it }
         settings["screen_orientation_mode"]?.jsonPrimitive?.contentOrNull?.let { screenOrientationMode = it }
@@ -802,6 +808,7 @@ class APPConfig @Inject constructor(val context: Context) {
         const val DEFAULT_MUSIC_VOLUME = 10
         const val DEFAULT_ALARM_VOLUME = 10
         const val DEFAULT_SCREEN_BRIGHTNESS = 0.5f
+        const val DEFAULT_ACTIVITY_TIMEOUT = 60
         const val DEFAULT_BRIGHTNESS_NIGHT_MODE = 0.05f
         const val DEFAULT_SCREEN_AUTO_BRIGHTNESS = true
         const val DEFAULT_DUCKING_VOLUME = 2

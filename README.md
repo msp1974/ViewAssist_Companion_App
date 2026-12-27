@@ -45,7 +45,7 @@ Each device is added with a full set of entities and an action for your automati
 | **Selects** | Assistant, wake word engine, wake word and sound, screen timeout, orientation, audio input / output, noise suppression, alarm sound |
 | **Numbers** | Mic gain, screen brightness, voice / music / alarm / ducking volume, wake word threshold, zoom, text size, motion / bump / proximity sensitivity |
 | **Sensors** | Battery, light level, orientation, current path, last motion, next alarm, app version, last speech (STT), last response (TTS), last intent |
-| **Binary sensors** | Connected, battery charging, screen, motion |
+| **Binary sensors** | Connected, battery charging, screen, motion, activity |
 | **Buttons** | Wake, interrupt, refresh, wake screen, sleep screen |
 | **Events** | Gesture, proximity |
 | **Camera** | Device camera stream |
@@ -73,6 +73,14 @@ Controls, sensors and events are described in [Sensors, Controls & Events](https
   &nbsp;
   <img width="300" alt="Sensors" src="https://github.com/user-attachments/assets/44f7db39-95a0-45d4-a092-593684a92c3e" />
 </p>
+
+### 👆 Activity
+
+The **Activity** binary sensor is on while someone is using the device and goes off after the **Activity timeout** (a select: 30 seconds to 1 hour, default 1 minute, or Never to keep it on) with nothing happening. Use it in automations, for example to dim a light or change a dashboard when the room has been idle.
+
+It turns on, and the timeout starts again, with a touch or key press, the quick actions menu opening, a wake word this device answers, the start of a voice response, a change of dashboard page, motion or a face seen by the camera, something near the proximity sensor, a bump, a charger plugged in or out, a turn of the device, the screen being switched on or the screen saver ended from Home Assistant, and these actions from Home Assistant: wake, navigate, interrupt, toast message, play, pause and stop.
+
+It stays on while the app isn't in front (another app opened from the App Launcher, for instance), while the menu, quick actions or a dialog is open, on the connection and sign-in screens, during a voice interaction and its playback, while an alarm is sounding, while diagnostics are showing and during a file download. Music or Sendspin playing does not keep it on. The timeout is also in the on-device Configuration screen under Display.
 
 ### ⏰ Next alarm
 

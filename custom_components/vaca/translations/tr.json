@@ -31,6 +31,9 @@
             },
             "screen_on": {
                 "name": "Ekran"
+            },
+            "activity": {
+                "name": "Etkinlik"
             }
         },
         "button": {
@@ -187,6 +190,20 @@
                     "off": "Kapalı",
                     "on": "Açık",
                     "only_dark": "Sadece karanlıkta"
+                }
+            },
+            "activity_timeout": {
+                "name": "Etkinlik zaman aşımı",
+                "state": {
+                    "30": "30 saniye",
+                    "60": "1 dakika",
+                    "120": "2 dakika",
+                    "300": "5 dakika",
+                    "600": "10 dakika",
+                    "900": "15 dakika",
+                    "1800": "30 dakika",
+                    "3600": "1 saat",
+                    "0": "Asla"
                 }
             }
         },
