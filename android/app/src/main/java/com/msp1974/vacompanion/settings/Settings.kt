@@ -676,6 +676,9 @@ class APPConfig @Inject constructor(val context: Context) {
     // False until the first settings from Home Assistant since the app started have been applied.
     private var startSettingsApplied = false
 
+    /** Set when the last settings from HA wanted the screen saver on and it was not turned on; read and cleared by the satellite. */
+    var screenSaverHeldOff = false
+
     fun processSettings(settingString: String) {
         val settings = Json.parseToJsonElement(settingString).jsonObject
 
@@ -733,9 +736,10 @@ class APPConfig @Inject constructor(val context: Context) {
         settings["screen_saver"]?.jsonPrimitive?.booleanOrNull?.let { saver ->
             if (!startSettingsApplied && saver && !screenSaver) {
                 // The app has just started, which is activity: a screen saver left on in Home
-                // Assistant (from before the app closed) stays off. Tell HA so its switch follows.
+                // Assistant (from before the app closed) stays off. The satellite tells HA, so its
+                // switch follows (see screenSaverHeldOff).
                 Timber.i("App started: not turning the screen saver back on")
-                eventBroadcaster.notifyEvent(Event("screenSaver", true, false))
+                screenSaverHeldOff = true
             } else {
                 screenSaver = saver
             }

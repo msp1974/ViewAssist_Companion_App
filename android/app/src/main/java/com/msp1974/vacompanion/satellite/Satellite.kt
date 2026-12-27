@@ -1114,6 +1114,11 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
     private fun handleSettings(settings: String) {
         config.processSettings(settings)
         config.initSettings = true
+        if (config.screenSaverHeldOff) {
+            // HA still has the screen saver on from before the app started: tell it it is off.
+            config.screenSaverHeldOff = false
+            sendSetting("screen_saver", false)
+        }
     }
 
     fun sendCapabilities() {
