@@ -505,6 +505,8 @@ class MainActivity : AppCompatActivity(), EventListener, ComponentCallbacks2 {
                     terminateApp()
                 }
                 Intent.ACTION_SCREEN_ON -> {
+                    // A dashboard can be left on "connection lost" after the screen was off (#333).
+                    if (::webView.isInitialized) webView.reconnectHaIfDisconnected("screen on")
                     // Handles if screen woken by hardware button
                     if (initialised && !config.screenOn) {
                         config.screenOn = true
@@ -572,6 +574,7 @@ class MainActivity : AppCompatActivity(), EventListener, ComponentCallbacks2 {
         if (::webView.isInitialized && !viewModel.vacaState.value.screenBlank) {
             webView.onResume()
             webView.resumeTimers()
+            webView.reconnectHaIfDisconnected("resume")
         }
 
         // Permissions can be changed in system settings while the app is backgrounded.

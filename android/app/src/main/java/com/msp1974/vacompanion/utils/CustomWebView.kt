@@ -22,7 +22,11 @@ import com.msp1974.vacompanion.device.authentication.AuthenticationException
 import com.msp1974.vacompanion.jsinterface.ExternalAuthCallback
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -382,6 +386,36 @@ class CustomWebView @JvmOverloads constructor(
                 }
                 log.d("CustomWebView - navigate -> Loading URL: $url")
                 loadUrl(url)
+            }
+        }
+    }
+
+    private var reconnectJob: Job? = null
+
+    /**
+     * After the screen comes on, makes sure a dashboard stuck on "connection lost" reconnects
+     * (#333, see [HaReconnect]). Does nothing when Home Assistant is connected, so it is safe to call
+     * on every wake. A newer call replaces one still waiting.
+     */
+    fun reconnectHaIfDisconnected(reason: String) {
+        reconnectJob?.cancel()
+        reconnectJob = scope.launch {
+            delay(HaReconnect.INITIAL_DELAY_MS)
+            for (attempt in 1..HaReconnect.MAX_ATTEMPTS) {
+                val outcome = withContext(Dispatchers.Main) {
+                    if (!isShowingHomeAssistant()) {
+                        HaReconnect.Outcome.NOT_HOME_ASSISTANT
+                    } else {
+                        suspendCancellableCoroutine { cont ->
+                            evaluateJavascript(HaReconnect.SCRIPT) { cont.resume(HaReconnect.parse(it)) }
+                        }
+                    }
+                }
+                if (outcome == HaReconnect.Outcome.DISPATCHED) {
+                    Timber.i("Home Assistant was disconnected after $reason: asked the page to reconnect (attempt $attempt of ${HaReconnect.MAX_ATTEMPTS})")
+                }
+                if (outcome.done) break
+                delay(HaReconnect.RETRY_INTERVAL_MS)
             }
         }
     }
