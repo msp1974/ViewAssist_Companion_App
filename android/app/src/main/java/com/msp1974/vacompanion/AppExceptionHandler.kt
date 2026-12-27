@@ -20,6 +20,7 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import com.msp1974.vacompanion.device.BrightnessGuard
 import com.msp1974.vacompanion.service.VAForegroundService
 import timber.log.Timber
 
@@ -27,6 +28,13 @@ class AppExceptionHandler(val context: Context) : Thread.UncaughtExceptionHandle
     override fun uncaughtException(thread: Thread, ex: Throwable) {
         Timber.e("AppExceptionHandler: $ex")
         ex.printStackTrace()
+
+        // A screen saver leaves the device's own brightness at its lowest: put it back.
+        try {
+            BrightnessGuard.restore(context)
+        } catch (e: Throwable) {
+            Timber.w(e, "Could not restore the brightness")
+        }
 
         restartApp()
     }

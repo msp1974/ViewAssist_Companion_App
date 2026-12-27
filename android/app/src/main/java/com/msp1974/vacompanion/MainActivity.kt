@@ -50,6 +50,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import com.msp1974.vacompanion.broadcasts.BroadcastSender
+import com.msp1974.vacompanion.device.BrightnessGuard
 import com.msp1974.vacompanion.device.DeviceManager
 import com.msp1974.vacompanion.device.ScreenOnMode
 import com.msp1974.vacompanion.device.ScreenUtils
@@ -643,6 +644,13 @@ class MainActivity : AppCompatActivity(), EventListener, ComponentCallbacks2 {
         try {
             screen.setScreenTimeout(config.screenTimeout)
             config.eventBroadcaster.removeListener(this)
+            // The app is closing (not just recreated for a rotation): don't leave the screen saver's
+            // lowest brightness behind, and the screen saver itself off.
+            if (isFinishing) {
+                BrightnessGuard.restore(this)
+                viewModel.setScreenSaverOverlay(false)
+                config.screenSaver = false
+            }
             LocalBroadcastManager.getInstance(this).unregisterReceiver(satelliteBroadcastReceiver)
             unregisterReceiver(satelliteBroadcastReceiver)
         } catch (e: Exception) {

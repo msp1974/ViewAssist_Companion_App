@@ -60,12 +60,14 @@ class ScreenUtils (val context: Context, val config: APPConfig) : ContextWrapper
                 setScreenSaver(false)
                 setScreenAlwaysOn(window, config.screenAlwaysOn)
                 applyBrightness(window)
+                BrightnessGuard.forget(context)
                 setScreenTimeout(config.screenTimeout)
                 wakeScreen()
             }
             ScreenOnMode.ON_DIM -> {
                 setOverlay(false)
                 setScreenSaver(false)
+                BrightnessGuard.remember(context)
                 setScreenAlwaysOn(window, true)
                 setScreenAutoBrightness(false)
                 setScreenBrightness(window, 0.01f)
@@ -77,6 +79,7 @@ class ScreenUtils (val context: Context, val config: APPConfig) : ContextWrapper
                 // so makes Home Assistant think nobody is looking at it.
                 setOverlay(false)
                 setScreenSaver(true)
+                BrightnessGuard.remember(context)
                 setScreenAlwaysOn(window, true)
                 setScreenAutoBrightness(false)
                 setScreenBrightness(window, 0.01f)
@@ -90,6 +93,7 @@ class ScreenUtils (val context: Context, val config: APPConfig) : ContextWrapper
                 } else {
                     log.d("Simulating screen off via timeout and black overlay")
                     try {
+                        BrightnessGuard.remember(context)
                         setPartialWakeLock()
                         setScreenAlwaysOn(window, false)
                         setScreenAutoBrightness(false)
@@ -114,6 +118,7 @@ class ScreenUtils (val context: Context, val config: APPConfig) : ContextWrapper
                         // from happening immediately on the next wake.
                         setScreenTimeout(config.screenTimeout)
                         applyBrightness(window)
+                        BrightnessGuard.forget(context)
                         setOverlay(false)
                         log.d("Screen settings restored for next wake")
                     }

@@ -1,5 +1,6 @@
 package com.msp1974.vacompanion
 
+import com.msp1974.vacompanion.device.BrightnessGuard
 import android.annotation.SuppressLint
 import android.app.Application
 import android.app.NotificationChannel
@@ -50,6 +51,10 @@ class VACAApplication: Application(), CameraXConfig.Provider {
         initialiseFirebaseIfAvailable()
 
         Thread.setDefaultUncaughtExceptionHandler(AppExceptionHandler(this.applicationContext))
+
+        // If the app was killed with the screen saver (or another lowered brightness) on, put the
+        // brightness back: it lasts after the app has gone.
+        BrightnessGuard.restore(this)
 
         disableSSLCertificateChecking()
 
