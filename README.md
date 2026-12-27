@@ -44,7 +44,7 @@ Each device is added with a full set of entities and an action for your automati
 | **Switches** | Mute, screen, auto brightness, screen always on, dark mode, do not disturb, continue conversation, alarm, screen saver, motion detection, screen-on triggers, Sendspin, Bluetooth proxy, video stream |
 | **Selects** | Assistant, wake word engine, wake word and sound, screen timeout, orientation, audio input / output, noise suppression, alarm sound |
 | **Numbers** | Mic gain, screen brightness, voice / music / alarm / ducking volume, wake word threshold, zoom, text size, motion / bump / proximity sensitivity |
-| **Sensors** | Battery, light level, orientation, current path, last motion, app version, last speech (STT), last response (TTS), last intent |
+| **Sensors** | Battery, light level, orientation, current path, last motion, next alarm, app version, last speech (STT), last response (TTS), last intent |
 | **Binary sensors** | Connected, battery charging, screen, motion |
 | **Buttons** | Wake, interrupt, refresh, wake screen, sleep screen |
 | **Events** | Gesture, proximity |
@@ -73,6 +73,10 @@ Controls, sensors and events are described in [Sensors, Controls & Events](https
   &nbsp;
   <img width="300" alt="Sensors" src="https://github.com/user-attachments/assets/44f7db39-95a0-45d4-a092-593684a92c3e" />
 </p>
+
+### ⏰ Next alarm
+
+The **Next alarm** sensor shows the next alarm set in the device's own Android Clock app (a timestamp, `unknown` when none is set), with the app that set it and the local time as attributes. It is separate from the alarms Home Assistant starts on the device. The alarm itself is handled by Android, so it still rings if the app or Home Assistant is down. Use the sensor on a dashboard or as a time trigger for a wake-up routine. To open the Clock app from a dashboard, use an `app://com.android.deskclock` link (the package name depends on the device).
 
 ### 🛠️ Action: `vaca.send_event`
 

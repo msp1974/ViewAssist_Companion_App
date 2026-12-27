@@ -235,6 +235,9 @@
             },
             "last_motion": {
                 "name": "Senaste rörelse"
+            },
+            "next_alarm": {
+                "name": "Nästa alarm"
             }
         },
         "switch": {

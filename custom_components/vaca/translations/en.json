@@ -303,6 +303,9 @@
             },
             "last_motion": {
                 "name": "Last motion"
+            },
+            "next_alarm": {
+                "name": "Next alarm"
             }
         },
         "switch": {

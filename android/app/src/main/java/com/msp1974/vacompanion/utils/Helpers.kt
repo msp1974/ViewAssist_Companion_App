@@ -77,7 +77,9 @@ class Helpers {
         fun isNumber(input: String): Boolean {
             val integerChars = '0'..'9'
             var dotOccurred = 0
-            return input.all { it in integerChars || it == '.' && dotOccurred++ < 1 }
+            // "" and "." have no digits, so they are not numbers (toFloat() throws on both).
+            return input.any { it in integerChars } &&
+                input.all { it in integerChars || it == '.' && dotOccurred++ < 1 }
         }
 
         fun Float.round(decimals: Int = 2): Float  = (this * 10f.pow(decimals)).toInt() / 10f.pow(decimals)

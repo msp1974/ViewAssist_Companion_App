@@ -50,6 +50,7 @@ class SensorManager(
             "network" to NetworkSensor(context, config),
             "mic_input" to MicInputSensor(context),
             "audio_output" to AudioOutputSensor(context),
+            "next_alarm" to NextAlarmSensor(context),
         )
 
         // Start sensors
@@ -93,6 +94,9 @@ class SensorManager(
                     pendingUpdates.putAll(data.toMap())
                 }
                 is NetworkState -> {
+                    pendingUpdates.putAll(data.toMap())
+                }
+                is NextAlarmState -> {
                     pendingUpdates.putAll(data.toMap())
                 }
                 else -> {

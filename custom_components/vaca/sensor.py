@@ -17,7 +17,7 @@ from homeassistant.const import LIGHT_LUX, PERCENTAGE, EntityCategory
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from homeassistant.util.dt import now, parse_datetime
+from homeassistant.util.dt import as_local, now, parse_datetime
 
 from .const import DOMAIN
 from .devices import VASatelliteDevice
@@ -49,6 +49,7 @@ async def async_setup_entry(
         WyomingSatelliteIntentSensor(device),
         WyomingSatelliteOrientationSensor(device),
         WyomingSatelliteBrowserPathSensor(device),
+        WyomingSatelliteNextAlarmSensor(device),
     ]
 
     if capabilities := device.capabilities:
@@ -307,6 +308,50 @@ class WyomingSatelliteLastMotionSensor(_WyomingSatelliteDeviceSensorBase):
         icon="mdi:motion-sensor",
         device_class=SensorDeviceClass.TIMESTAMP,
     )
+
+
+class WyomingSatelliteNextAlarmSensor(_WyomingSatelliteDeviceSensorBase):
+    """Entity for the next alarm set in the device's own Android clock app.
+
+    Not the alarms Home Assistant starts on the device (those are VACA's own). The alarm still
+    rings if this app or Home Assistant is down, so this is for dashboards and wake-up routines.
+    """
+
+    _attr_native_value = None
+    _package: str | None = None
+    entity_description = SensorEntityDescription(
+        key="next_alarm",
+        translation_key="next_alarm",
+        icon="mdi:alarm",
+        device_class=SensorDeviceClass.TIMESTAMP,
+    )
+
+    def _get_timestamp_from_string(self, timestamp_str: str) -> Any:
+        """Convert the device's ISO time, or empty for no alarm, to a datetime.
+
+        The base class turns a time in the future into "now" and 1970 into "a long time ago",
+        which suits a last-motion time and would wreck an alarm that is still to come.
+        """
+        if not timestamp_str or timestamp_str in ("unknown", "unavailable"):
+            return None
+        return parse_datetime(timestamp_str)
+
+    @callback
+    def status_update(self, data: dict[str, Any]) -> None:
+        """Update entity, and which app set the alarm."""
+        if (sensors := data.get("sensors")) and self.entity_description.key in sensors:
+            self._package = sensors.get("next_alarm_package") or None
+        super().status_update(data)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return the app that set the alarm and its time in the local time zone."""
+        if self._attr_native_value is None:
+            return None
+        return {
+            "package": self._package,
+            "local_time": as_local(self._attr_native_value).isoformat(),
+        }
 
 
 class WyomingSatelliteAppVersionSensor(_WyomingSatelliteDeviceSensorBase):

@@ -214,6 +214,9 @@
             },
             "last_motion": {
                 "name": "Poslednji pokret"
+            },
+            "next_alarm": {
+                "name": "Sledeći alarm"
             }
         },
         "switch": {

@@ -267,6 +267,9 @@
             },
             "last_motion": {
                 "name": "Letzte Bewegung"
+            },
+            "next_alarm": {
+                "name": "Nächster Wecker"
             }
         },
         "switch": {
