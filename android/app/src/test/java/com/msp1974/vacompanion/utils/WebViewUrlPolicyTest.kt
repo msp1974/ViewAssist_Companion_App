@@ -71,6 +71,22 @@ class WebViewUrlPolicyTest {
         assertEquals(UrlAction.IGNORE, act("http://192.168.200.56:8123/view-assist/clock2", base = "http://192.168.200.56:8123"))
     }
 
+    @Test
+    fun framesLoadOrdinaryWebAddressesThemselves() {
+        assertTrue(isFrameNavigationAllowed("$ha/dashboard-hut/0"))
+        assertTrue(isFrameNavigationAllowed("$ha/auth/authorize?client_id=x"))
+        assertTrue(isFrameNavigationAllowed("https://other.example.com/page"))
+        assertTrue(isFrameNavigationAllowed("HTTP://upper.example.com/"))
+    }
+
+    @Test
+    fun framesDoNotLaunchAppsOrIntents() {
+        assertFalse(isFrameNavigationAllowed("app://com.example.app"))
+        assertFalse(isFrameNavigationAllowed("intent://x#Intent;scheme=a;end"))
+        assertFalse(isFrameNavigationAllowed("javascript:alert(1)"))
+        assertFalse(isFrameNavigationAllowed("not a url"))
+    }
+
     // ---- other sites --------------------------------------------------------------------------
 
     @Test

@@ -11,6 +11,7 @@ import android.os.Handler
 import android.os.Looper
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.SslErrorHandler
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.app.AlertDialog
 import android.app.Application
@@ -74,6 +75,19 @@ class CustomWebViewClient(val viewModel: VAViewModel): WebViewClientCompat()  {
         } catch (_: Exception) {
             ""
         }
+
+    // Navigations inside a frame (an iframe in a dashboard or a View Assist view) are the frame's own
+    // business: this client's rules are for the page the app shows. Treated the same, a link or
+    // login redirect inside an iframe on Home Assistant was cancelled or sent to the browser.
+    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+        val url = request.url.toString()
+        if (!request.isForMainFrame && isFrameNavigationAllowed(url)) {
+            Timber.d("Frame navigation: ${url.substringBefore('?').substringBefore('#')}")
+            return false
+        }
+        @Suppress("DEPRECATION")
+        return shouldOverrideUrlLoading(view, url)
+    }
 
     // Returning true cancels the navigation; false lets the WebView carry on with it. (Calling
     // view.loadUrl(url) instead would restart it and lose the redirect/POST context.)

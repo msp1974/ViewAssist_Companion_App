@@ -49,6 +49,18 @@ private const val APP_PREFIX = "app://"
 private const val INTENT_PREFIX = "intent:"
 
 /**
+ * Whether a navigation inside a frame (an iframe on a dashboard) is left to the frame. Everything
+ * above - cancelling a page that reloads itself, sending links to the browser, the login hand-off -
+ * is about the page the app shows. A frame has its own pages and links, including another Home
+ * Assistant dashboard and its login, so an ordinary web address is simply loaded in the frame. The
+ * app:// and intent: schemes still go through [classifyUrl].
+ */
+fun isFrameNavigationAllowed(url: String): Boolean {
+    if (url.startsWith(APP_PREFIX, ignoreCase = true) || url.startsWith(INTENT_PREFIX, ignoreCase = true)) return false
+    return url.toHttpUrlOrNull() != null
+}
+
+/**
  * Decides what to do with [url]. [haBaseUrl] is the Home Assistant address the device uses and
  * [loginInProgress] is true from the moment a Home Assistant login page starts loading until the
  * login finishes.
