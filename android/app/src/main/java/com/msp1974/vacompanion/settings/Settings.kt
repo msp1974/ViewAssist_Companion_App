@@ -426,6 +426,26 @@ class APPConfig @Inject constructor(val context: Context) {
 
     // By default the WebView is stopped while the screen saver is showing, and started (and the page
     // nudged) when it ends. This keeps it running instead.
+    // The photo screen savers (Immich). Kept on the device so they apply after a restart before Home
+    // Assistant has reconnected. HA sets the address and album; the API key is a secret and is only
+    // ever entered on the device, never sent to or from HA, and never logged.
+    var immichUrl: String
+        get() = this.sharedPrefs.getString("immich_url", "") ?: ""
+        set(value) = this.sharedPrefs.edit { putString("immich_url", value.trim().trimEnd('/')) }
+
+    var immichAlbum: String
+        get() = this.sharedPrefs.getString("immich_album", "") ?: ""
+        set(value) = this.sharedPrefs.edit { putString("immich_album", value.trim()) }
+
+    var immichApiKey: String
+        get() = this.sharedPrefs.getString("immich_api_key", "") ?: ""
+        set(value) = this.sharedPrefs.edit { putString("immich_api_key", value.trim()) }
+
+    /** Seconds each photo shows for. */
+    var screenSaverInterval: Int
+        get() = this.sharedPrefs.getInt("screen_saver_interval", DEFAULT_SCREEN_SAVER_INTERVAL).coerceIn(5, 600)
+        set(value) = this.sharedPrefs.edit { putInt("screen_saver_interval", value.coerceIn(5, 600)) }
+
     // Which screen saver (see ScreenSaverType): black, clock...
     var screenSaverType: String by Delegates.observable(ScreenSaverType.DEFAULT) { property, oldValue, newValue ->
         onValueChangedListener(property, oldValue, newValue)
@@ -734,6 +754,9 @@ class APPConfig @Inject constructor(val context: Context) {
         settings["bump_sensitivity"]?.jsonPrimitive?.floatOrNull?.let { bumpSensitivity = it / 10 }
         settings["activity_timeout"]?.jsonPrimitive?.intOrNull?.let { activityTimeout = it.coerceAtLeast(0) }
         settings["screen_saver_keeps_webview"]?.jsonPrimitive?.booleanOrNull?.let { screenSaverKeepsWebView = it }
+        settings["immich_url"]?.jsonPrimitive?.contentOrNull?.let { immichUrl = it }
+        settings["immich_album"]?.jsonPrimitive?.contentOrNull?.let { immichAlbum = it }
+        settings["screen_saver_interval"]?.jsonPrimitive?.intOrNull?.let { screenSaverInterval = it }
         settings["screen_saver_type"]?.jsonPrimitive?.contentOrNull?.let { screenSaverType = ScreenSaverType.normalise(it) }
         settings["screen_saver_on_inactive"]?.jsonPrimitive?.booleanOrNull?.let { screenSaverOnInactive = it }
         settings["screen_saver"]?.jsonPrimitive?.booleanOrNull?.let { saver ->
@@ -830,6 +853,7 @@ class APPConfig @Inject constructor(val context: Context) {
     companion object {
         const val NAME = "VACA"
         const val SERVER_PORT = 10800
+        const val DEFAULT_SCREEN_SAVER_INTERVAL = 30
         const val DEFAULT_HA_HTTP_PORT = 8123
         const val DEFAULT_RAW_PROXIMITY_THRESHOLD = 300
         const val DEFAULT_WAKE_WORD = "hey_jarvis"

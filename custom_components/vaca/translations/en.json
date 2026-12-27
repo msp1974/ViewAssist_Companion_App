@@ -293,7 +293,20 @@
                 "name": "Screen saver type",
                 "state": {
                     "black": "Black screen",
-                    "clock": "Clock"
+                    "clock": "Clock",
+                    "immich": "Immich photos",
+                    "immich_clock": "Immich photos with clock"
+                }
+            },
+            "screen_saver_interval": {
+                "name": "Photo time",
+                "state": {
+                    "10": "10 seconds",
+                    "15": "15 seconds",
+                    "30": "30 seconds",
+                    "60": "1 minute",
+                    "120": "2 minutes",
+                    "300": "5 minutes"
                 }
             }
         },
@@ -406,6 +419,14 @@
             },
             "screen_saver_keeps_webview": {
                 "name": "Screen saver does not stop dashboard"
+            }
+        },
+        "text": {
+            "immich_url": {
+                "name": "Immich server address"
+            },
+            "immich_album": {
+                "name": "Immich album"
             }
         }
     }

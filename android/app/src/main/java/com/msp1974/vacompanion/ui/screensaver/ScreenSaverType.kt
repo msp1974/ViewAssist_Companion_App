@@ -13,8 +13,16 @@ object ScreenSaverType {
     /** The time and date on black, moved about so nothing burns in. */
     const val CLOCK = "clock"
 
+    /** Photos from an Immich server. */
+    const val IMMICH = "immich"
+
+    /** Photos from an Immich server, with a small clock over them. */
+    const val IMMICH_CLOCK = "immich_clock"
+
     const val DEFAULT = BLACK
-    val ALL = listOf(BLACK, CLOCK)
+    val ALL = listOf(BLACK, CLOCK, IMMICH, IMMICH_CLOCK)
+
+    fun showsPhotos(type: String): Boolean = normalise(type).let { it == IMMICH || it == IMMICH_CLOCK }
 
     /** An unknown value (a type from a newer version) is shown as the default. */
     fun normalise(value: String?): String = if (value in ALL) value!! else DEFAULT

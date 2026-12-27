@@ -257,7 +257,20 @@
                 "name": "Bildschirmschonertyp",
                 "state": {
                     "black": "Schwarzer Bildschirm",
-                    "clock": "Uhr"
+                    "clock": "Uhr",
+                    "immich": "Immich-Fotos",
+                    "immich_clock": "Immich-Fotos mit Uhr"
+                }
+            },
+            "screen_saver_interval": {
+                "name": "Fotodauer",
+                "state": {
+                    "10": "10 Sekunden",
+                    "15": "15 Sekunden",
+                    "30": "30 Sekunden",
+                    "60": "1 Minute",
+                    "120": "2 Minuten",
+                    "300": "5 Minuten"
                 }
             }
         },
@@ -375,6 +388,14 @@
         "camera": {
             "camera": {
                 "name": "Kamera"
+            }
+        },
+        "text": {
+            "immich_url": {
+                "name": "Immich-Serveradresse"
+            },
+            "immich_album": {
+                "name": "Immich-Album"
             }
         }
     },

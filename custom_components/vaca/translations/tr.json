@@ -212,7 +212,20 @@
                 "name": "Ekran koruyucu türü",
                 "state": {
                     "black": "Siyah ekran",
-                    "clock": "Saat"
+                    "clock": "Saat",
+                    "immich": "Immich fotoğrafları",
+                    "immich_clock": "Saatli Immich fotoğrafları"
+                }
+            },
+            "screen_saver_interval": {
+                "name": "Fotoğraf süresi",
+                "state": {
+                    "10": "10 saniye",
+                    "15": "15 saniye",
+                    "30": "30 saniye",
+                    "60": "1 dakika",
+                    "120": "2 dakika",
+                    "300": "5 dakika"
                 }
             }
         },
@@ -304,6 +317,14 @@
             },
             "screen_saver_keeps_webview": {
                 "name": "Ekran koruyucu panoyu durdurmaz"
+            }
+        },
+        "text": {
+            "immich_url": {
+                "name": "Immich sunucu adresi"
+            },
+            "immich_album": {
+                "name": "Immich albümü"
             }
         }
     }

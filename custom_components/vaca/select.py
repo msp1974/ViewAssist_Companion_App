@@ -66,6 +66,7 @@ async def async_setup_entry(
         WyomingSatelliteScreenTimeoutSelect(device),
         WyomingSatelliteActivityTimeoutSelect(device),
         WyomingSatelliteScreenSaverTypeSelect(device),
+        WyomingSatelliteScreenSaverIntervalSelect(device),
         WyomingSatelliteScreenOrientationModeSelect(device),
         WyomingSatelliteAudioInputSelect(device),
         WyomingSatelliteAudioOutputSelect(device),
@@ -402,7 +403,29 @@ class WyomingSatelliteScreenSaverTypeSelect(BaseFeedbackSelectEntity):
     )
     _attr_default_option = "black"
     # The app ignores a value it doesn't know, so more can be added here as the app gains them.
-    _attr_options = ["black", "clock"]
+    _attr_options = ["black", "clock", "immich", "immich_clock"]
+
+
+class WyomingSatelliteScreenSaverIntervalSelect(BaseFeedbackSelectEntity):
+    """Entity for how long each photo of a photo screen saver shows."""
+
+    entity_description = SelectEntityDescription(
+        key="screen_saver_interval",
+        translation_key="screen_saver_interval",
+        entity_category=EntityCategory.CONFIG,
+        icon="mdi:image-multiple",
+    )
+    _attr_default_option = "30"
+    # Seconds.
+    _attr_options = ["10", "15", "30", "60", "120", "300"]
+
+    def _option_value_convert(self, option: str) -> int:
+        """Convert the option to the number of seconds the device expects."""
+        return int(option)
+
+    def _option_setting_value_convert(self, setting_value: Any) -> str:
+        """Convert the number of seconds the device reports to an option."""
+        return str(setting_value)
 
 
 class WyomingSatelliteScreenTimeoutSelect(BaseFeedbackSelectEntity):

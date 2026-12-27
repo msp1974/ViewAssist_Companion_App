@@ -69,6 +69,19 @@ sealed class ConfigItem(
         val set: (Int) -> Unit,
     ) : ConfigItem(group, label, description, icon)
 
+    /**
+     * A line of text. A [secret] (an API key) is hidden on screen and, with [sendToHA] false, is never
+     * sent to Home Assistant.
+     */
+    class Text(
+        group: String, label: String, description: String? = null, icon: ImageVector,
+        val key: String,
+        val secret: Boolean = false,
+        val sendToHA: Boolean = true,
+        val get: () -> String,
+        val set: (String) -> Unit,
+    ) : ConfigItem(group, label, description, icon)
+
     class FloatValue(
         group: String, label: String, description: String? = null, icon: ImageVector,
         val key: String,

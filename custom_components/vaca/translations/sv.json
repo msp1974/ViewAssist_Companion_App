@@ -225,7 +225,20 @@
                 "name": "Typ av skärmsläckare",
                 "state": {
                     "black": "Svart skärm",
-                    "clock": "Klocka"
+                    "clock": "Klocka",
+                    "immich": "Immich-foton",
+                    "immich_clock": "Immich-foton med klocka"
+                }
+            },
+            "screen_saver_interval": {
+                "name": "Fototid",
+                "state": {
+                    "10": "10 sekunder",
+                    "15": "15 sekunder",
+                    "30": "30 sekunder",
+                    "60": "1 minut",
+                    "120": "2 minuter",
+                    "300": "5 minuter"
                 }
             }
         },
@@ -323,6 +336,14 @@
             },
             "screen_saver_keeps_webview": {
                 "name": "Skärmsläckaren stoppar inte instrumentpanelen"
+            }
+        },
+        "text": {
+            "immich_url": {
+                "name": "Immich-serveradress"
+            },
+            "immich_album": {
+                "name": "Immich-album"
             }
         }
     }

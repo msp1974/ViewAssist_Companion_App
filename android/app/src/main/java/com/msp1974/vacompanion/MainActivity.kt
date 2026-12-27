@@ -221,7 +221,7 @@ class MainActivity : AppCompatActivity(), EventListener, ComponentCallbacks2 {
                         }
 
                         // The screen saver covers it all, and the dashboard keeps running under it.
-                        if (vaUiState.screenSaverOverlay) ScreenSaverOverlay(screenSaverType, nightModeOn)
+                        if (vaUiState.screenSaverOverlay) ScreenSaverOverlay(screenSaverType, nightModeOn, config)
 
                         vaUiState.onboardingDeviceId?.let { defaultId ->
                             UUIDEditDialog(
