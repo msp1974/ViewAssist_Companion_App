@@ -133,9 +133,7 @@ abstract class BleScanner(
             }
         }
         try {
-            // Android suspends scans without a filter list while the screen is off. An
-            // explicit match-all filter keeps scanning without excluding any beacons.
-            scanner.startScan(listOf(ScanFilter.Builder().build()), settings, cb)
+            scanner.startScan(SCAN_FILTERS, settings, cb)
             callback = cb
             lastWatchdogCount = receivedCount
             handler.removeCallbacks(watchdog)
@@ -261,6 +259,15 @@ abstract class BleScanner(
     }
 
     companion object {
+        // Android suspends unfiltered scans while the screen is off. A result only has to match one
+        // filter, so the blank one lets every beacon through. Android 14+ does not count blank
+        // filters when deciding whether a scan is filtered, so a second, non-empty one is needed;
+        // no device is expected to match it.
+        private val SCAN_FILTERS = listOf(
+            ScanFilter.Builder().build(),
+            ScanFilter.Builder().setDeviceName("vaca-keep-scanning").build(),
+        )
+
         private const val WATCHDOG_MS = 30_000L
         // Android's limit is 30 minutes up to Android 13 and 10 minutes from Android 14.
         private const val REFRESH_MS = 9 * 60_000L
