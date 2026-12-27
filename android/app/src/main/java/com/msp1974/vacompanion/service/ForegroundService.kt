@@ -161,7 +161,18 @@ class VAForegroundService @Inject constructor() : LifecycleService(), EventListe
             if (checkPermission(Manifest.permission.RECORD_AUDIO)) {
                 requires += ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
             }
+            // Without this type, location access is lost when the screen turns off and Android
+            // silently withholds results from any BLE scan the Bluetooth proxy starts after that.
+            // Follows the permission, not the proxy setting: Android 14+ refuses to add the type
+            // from the background, which is where Home Assistant may turn the proxy on.
+            if (checkPermission(Manifest.permission.ACCESS_FINE_LOCATION)) {
+                requires += ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+            }
             return requires
+        }
+        // Android 10 restricts background location too, but has no camera or microphone types.
+        if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q && checkPermission(Manifest.permission.ACCESS_FINE_LOCATION)) {
+            return ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
         }
         return 0
     }
@@ -171,13 +182,17 @@ class VAForegroundService @Inject constructor() : LifecycleService(), EventListe
         // required-at-boot permission) - repromote so background RTSP/motion detection works
         // without needing an app restart. hasCameraPermission is only ever set true on a grant,
         // so this never fires for a revoke (Android kills/restarts the process on revoke anyway).
-        if ((event.eventName == "hasCameraPermission" && event.newValue == true) || event.eventName == "recordAudioPermissionGranted") {
+        // The same goes for location, which is only requested once the Bluetooth proxy is enabled.
+        if ((event.eventName == "hasCameraPermission" && event.newValue == true) ||
+            event.eventName == "recordAudioPermissionGranted" ||
+            event.eventName == "locationPermissionGranted"
+        ) {
             val notification = activeNotification ?: return
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 try {
                     ServiceCompat.startForeground(this, 1, notification, foregroundServiceTypes())
                 } catch (e: Exception) {
-                    Timber.w("Failed to re-promote foreground service type after camera permission grant: $e")
+                    Timber.w("Failed to re-promote foreground service type after permission grant: $e")
                 }
             }
         }

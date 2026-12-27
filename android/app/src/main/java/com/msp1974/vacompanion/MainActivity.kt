@@ -835,6 +835,9 @@ class MainActivity : AppCompatActivity(), EventListener, ComponentCallbacks2 {
                             config.hasRecordAudioPermission = true
                             config.eventBroadcaster.notifyEvent(Event("recordAudioPermissionGranted", "", ""))
                         }
+                        if (permission == Manifest.permission.ACCESS_FINE_LOCATION) {
+                            config.eventBroadcaster.notifyEvent(Event("locationPermissionGranted", "", ""))
+                        }
                     }
                 }
                 if (permission == Manifest.permission.ACCESS_FINE_LOCATION) {
