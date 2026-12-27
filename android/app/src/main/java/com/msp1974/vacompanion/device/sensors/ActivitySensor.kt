@@ -53,7 +53,7 @@ class ActivitySensor(
     private var ticker: Job? = null
 
     init {
-        if (config.diagnosticsEnabled) tracker.hold("diagnostics")
+        if (config.diagnosticsEnabled) hold("diagnostics", true)
         config.eventBroadcaster.addListener(this)
         ticker = Sensor.sensorWorkerScope.launch {
             while (isActive) {
@@ -65,22 +65,34 @@ class ActivitySensor(
 
     override fun onEventTriggered(event: Event) {
         when (event.eventName) {
-            ActivityEvents.TRIGGER -> tracker.trigger()
-            ActivityEvents.HOLD -> {
-                val key = event.oldValue as? String ?: return
-                if (event.newValue == true) {
-                    tracker.hold(key, ActivityEvents.MAX_HOLD_MS[key.substringBefore(':')])
-                } else {
-                    tracker.release(key)
-                }
-            }
-            "diagnosticsEnabled" -> if (event.newValue == true) tracker.hold("diagnostics") else tracker.release("diagnostics")
+            ActivityEvents.TRIGGER -> trigger(event.newValue.toString())
+            ActivityEvents.HOLD -> hold(event.oldValue as? String ?: return, event.newValue == true)
+            "diagnosticsEnabled" -> hold("diagnostics", event.newValue == true)
             "activityTimeout" -> tracker.setTimeout((event.newValue as Int) * 1000L)
-            "currentPath", "deviceBump" -> tracker.trigger()
+            "currentPath" -> trigger("path changed to ${event.newValue}")
+            "deviceBump" -> trigger("bump")
             // 0 is "near" for the proximity sensor.
-            "proximity" -> if (event.newValue == 0f) tracker.trigger()
-            "motion", "screenOn" -> if (event.newValue == true) tracker.trigger()
-            "screenSaver" -> if (event.newValue == false) tracker.trigger()
+            "proximity" -> if (event.newValue == 0f) trigger("proximity near")
+            "motion" -> if (event.newValue == true) trigger("motion")
+            "screenOn" -> if (event.newValue == true) trigger("screen switched on")
+            "screenSaver" -> if (event.newValue == false) trigger("screen saver ended")
+        }
+    }
+
+    // Logged at info so what keeps the sensor on can be seen in the logs: each trigger, and each
+    // hold as it starts and ends (not the repeats of one already in force).
+    private fun trigger(source: String) {
+        Timber.i("Activity detected: $source")
+        tracker.trigger()
+    }
+
+    private fun hold(key: String, held: Boolean) {
+        if (held) {
+            if (key !in tracker.heldKeys()) Timber.i("Activity hold started: $key")
+            tracker.hold(key, ActivityEvents.MAX_HOLD_MS[key.substringBefore(':')])
+        } else {
+            if (key in tracker.heldKeys()) Timber.i("Activity hold ended: $key")
+            tracker.release(key)
         }
     }
 
