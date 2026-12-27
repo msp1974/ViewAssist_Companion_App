@@ -56,6 +56,9 @@ class ActivitySensor(
     init {
         if (config.diagnosticsEnabled) hold("diagnostics", true)
         config.eventBroadcaster.addListener(this)
+        // Starting the app is activity: on from the start (the tracker starts active), and the state
+        // goes to Home Assistant when the sensor is added and again when it connects.
+        trigger("app started")
         ticker = Sensor.sensorWorkerScope.launch {
             while (isActive) {
                 delay(TICK_MS)
