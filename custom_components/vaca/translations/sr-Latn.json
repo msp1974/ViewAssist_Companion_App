@@ -325,14 +325,6 @@
             "screen_saver_keeps_webview": {
                 "name": "Čuvar ekrana ne zaustavlja kontrolnu tablu"
             }
-        },
-        "text": {
-            "immich_url": {
-                "name": "Adresa Immich servera"
-            },
-            "immich_album": {
-                "name": "Immich album"
-            }
         }
     }
 }

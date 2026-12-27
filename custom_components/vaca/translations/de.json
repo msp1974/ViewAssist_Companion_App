@@ -389,14 +389,6 @@
             "camera": {
                 "name": "Kamera"
             }
-        },
-        "text": {
-            "immich_url": {
-                "name": "Immich-Serveradresse"
-            },
-            "immich_album": {
-                "name": "Immich-Album"
-            }
         }
     },
     "options": {
@@ -404,7 +396,10 @@
             "init": {
                 "data": {
                     "ha_url": "Home-Assistant-URL",
-                    "default_dashboard": "Standardpfad des Dashboards"
+                    "default_dashboard": "Standardpfad des Dashboards",
+                    "immich_url": "Immich-Serveradresse",
+                    "immich_api_key": "Immich-API-Schlüssel",
+                    "immich_album": "Immich-Album"
                 },
                 "data_description": {
                     "ha_url": "Die URL, über die sich das Gerät mit Home Assistant verbindet. Leer lassen, um die in Home Assistant eingestellte interne Netzwerk-URL zu verwenden.",

@@ -5,6 +5,9 @@ MIN_APK_VERSION = "0.14.2"
 
 CONF_HA_URL = "ha_url"
 CONF_PAIRING_TOKEN = "pairing_token"
+CONF_IMMICH_URL = "immich_url"
+CONF_IMMICH_ALBUM = "immich_album"
+CONF_IMMICH_API_KEY = "immich_api_key"
 
 SAMPLE_RATE = 16000
 SAMPLE_WIDTH = 2

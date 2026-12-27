@@ -20,15 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextButton
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -77,6 +68,7 @@ import com.msp1974.vacompanion.ui.layouts.config.displayConfig
 import com.msp1974.vacompanion.ui.layouts.config.experimentalConfig
 import com.msp1974.vacompanion.ui.layouts.config.generalConfig
 import com.msp1974.vacompanion.ui.layouts.config.homeAssistantConfig
+import com.msp1974.vacompanion.ui.layouts.config.immichConfig
 import com.msp1974.vacompanion.ui.layouts.config.servicesConfig
 import com.msp1974.vacompanion.ui.layouts.config.permissionsConfig
 import com.msp1974.vacompanion.ui.layouts.config.projectConfig
@@ -126,6 +118,7 @@ fun ConfigurationLayout(
             deviceConfig(viewModel),
             permissionsConfig(viewModel),
             displayConfig(viewModel),
+            immichConfig(viewModel),
             audioConfig(viewModel),
             homeAssistantConfig(viewModel),
             voiceConfig(viewModel),
@@ -297,7 +290,6 @@ private fun ConfigItemRow(item: ConfigItem, viewModel: VAViewModel) {
         is ConfigItem.IntValue -> IntRow(item, viewModel)
         is ConfigItem.FloatValue -> FloatRow(item, viewModel)
         is ConfigItem.Options -> OptionsRow(item, viewModel)
-        is ConfigItem.Text -> TextRow(item, viewModel)
     }
 }
 
@@ -498,84 +490,6 @@ private fun OptionsRow(item: ConfigItem.Options, viewModel: VAViewModel) {
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun TextRow(item: ConfigItem.Text, viewModel: VAViewModel) {
-    var current by remember(LocalSettingsVersion.current) { mutableStateOf(item.get()) }
-    var editing by remember { mutableStateOf(false) }
-    val shown = when {
-        current.isBlank() -> "Not set"
-        item.secret -> "Set"
-        else -> current
-    }
-
-    ListItem(
-        headlineContent = { Label(item) },
-        supportingContent = descriptionOf(item)?.let { { Description(it) } },
-        leadingContent = { RowIcon(item) },
-        trailingContent = {
-            Text(
-                text = shown,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Bold,
-                color = LocalAccent.current,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 280.dp),
-            )
-        },
-        modifier = dimmed(item).clickable(enabled = item.isEnabled()) { editing = true },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-    )
-
-    if (editing) {
-        // A secret is not shown again when editing: it starts empty, and an empty entry changes nothing.
-        var text by remember { mutableStateOf(if (item.secret) "" else current) }
-        AlertDialog(
-            onDismissRequest = { editing = false },
-            title = { Text(item.label) },
-            text = {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    singleLine = true,
-                    label = if (item.secret && current.isNotBlank()) ({ Text("Enter a new value to replace it") }) else null,
-                    visualTransformation = if (item.secret) PasswordVisualTransformation() else VisualTransformation.None,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = if (item.secret) KeyboardType.Password else KeyboardType.Uri,
-                        autoCorrectEnabled = false,
-                    ),
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    editing = false
-                    val value = text.trim()
-                    if (!(item.secret && value.isEmpty()) && value != current) {
-                        current = value
-                        if (item.sendToHA) {
-                            applyAndSend(viewModel, item.key, value) { item.set(value) }
-                        } else {
-                            try { item.set(value) } catch (e: Exception) { Timber.e("Error applying setting ${item.key}") }
-                        }
-                    }
-                }) { Text("Save") }
-            },
-            dismissButton = {
-                Row {
-                    if (item.secret && current.isNotBlank()) {
-                        TextButton(onClick = {
-                            editing = false
-                            current = ""
-                            item.set("")
-                        }) { Text("Clear") }
-                    }
-                    TextButton(onClick = { editing = false }) { Text("Cancel") }
-                }
-            },
-        )
     }
 }
 

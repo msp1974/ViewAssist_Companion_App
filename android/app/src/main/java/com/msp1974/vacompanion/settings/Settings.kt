@@ -426,9 +426,9 @@ class APPConfig @Inject constructor(val context: Context) {
 
     // By default the WebView is stopped while the screen saver is showing, and started (and the page
     // nudged) when it ends. This keeps it running instead.
-    // The photo screen savers (Immich). Kept on the device so they apply after a restart before Home
-    // Assistant has reconnected. HA sets the address and album; the API key is a secret and is only
-    // ever entered on the device, never sent to or from HA, and never logged.
+    // The photo screen savers (Immich). Set in the Home Assistant integration's options and sent to the
+    // device (read only here), and kept so they apply after a restart before HA has reconnected. The
+    // API key is a secret: it only ever comes from HA, is never sent back, and is never logged.
     var immichUrl: String
         get() = this.sharedPrefs.getString("immich_url", "") ?: ""
         set(value) = this.sharedPrefs.edit { putString("immich_url", value.trim().trimEnd('/')) }
@@ -756,6 +756,7 @@ class APPConfig @Inject constructor(val context: Context) {
         settings["screen_saver_keeps_webview"]?.jsonPrimitive?.booleanOrNull?.let { screenSaverKeepsWebView = it }
         settings["immich_url"]?.jsonPrimitive?.contentOrNull?.let { immichUrl = it }
         settings["immich_album"]?.jsonPrimitive?.contentOrNull?.let { immichAlbum = it }
+        settings["immich_api_key"]?.jsonPrimitive?.contentOrNull?.let { immichApiKey = it }
         settings["screen_saver_interval"]?.jsonPrimitive?.intOrNull?.let { screenSaverInterval = it }
         settings["screen_saver_type"]?.jsonPrimitive?.contentOrNull?.let { screenSaverType = ScreenSaverType.normalise(it) }
         settings["screen_saver_on_inactive"]?.jsonPrimitive?.booleanOrNull?.let { screenSaverOnInactive = it }

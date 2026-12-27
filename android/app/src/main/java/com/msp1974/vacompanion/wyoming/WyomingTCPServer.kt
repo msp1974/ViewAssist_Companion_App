@@ -24,6 +24,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import com.msp1974.vacompanion.utils.LogRedaction
 import timber.log.Timber
 import java.nio.channels.ClosedChannelException
 import java.util.concurrent.Executors
@@ -293,7 +294,7 @@ abstract class WyomingTCPServer(private val context: Context, val deviceManager:
 
     private suspend fun messageHandler(clientId: String, packet: WyomingPacket) {
         if (packet.type !in IGNORED_LOG_EVENTS) {
-            Timber.d("Received <- ${clientId}: ${packet.toMap()}")
+            Timber.d("Received <- ${clientId}: ${LogRedaction.redact(packet.toMap().toString())}")
         }
 
         // Once paired, only the paired server may do anything beyond the discovery handshake.
@@ -535,7 +536,7 @@ abstract class WyomingTCPServer(private val context: Context, val deviceManager:
     private fun respondToGenericMessage(clientId: String, type: String, data: JsonObject, payload: ByteArray = ByteArray(0)) {
         val packet = WyomingPacket(type, data, payload)
         if (type !in IGNORED_LOG_EVENTS) {
-            Timber.d("Sending -> $clientId: ${packet.toMap()}")
+            Timber.d("Sending -> $clientId: ${LogRedaction.redact(packet.toMap().toString())}")
         }
         clients[clientId]?.handler?.writeMessage(packet)
     }
@@ -544,7 +545,7 @@ abstract class WyomingTCPServer(private val context: Context, val deviceManager:
         if (clientId.isNotEmpty() && clientId == satellite?.clientId) {
             val packet = WyomingPacket(type, data, payload)
             if (type !in IGNORED_LOG_EVENTS) {
-                Timber.d("Sending -> $clientId: ${packet.toMap()}")
+                Timber.d("Sending -> $clientId: ${LogRedaction.redact(packet.toMap().toString())}")
             }
             return clients[clientId]?.handler?.writeMessage(packet) == true
         }

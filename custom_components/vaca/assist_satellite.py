@@ -40,6 +40,9 @@ from .client import VAAsyncTcpClient
 from .const import (
     CONF_DEFAULT_DASHBOARD,
     CONF_HA_URL,
+    CONF_IMMICH_ALBUM,
+    CONF_IMMICH_API_KEY,
+    CONF_IMMICH_URL,
     DOMAIN,
     LOGS_PATH,
     MIN_APK_VERSION,
@@ -368,6 +371,11 @@ class ViewAssistSatelliteEntity(WyomingAssistSatellite, VASatelliteEntity):
                 or self.hass.config.internal_url
                 or ""
             )
+            # The Immich photo screen savers (set in the integration's options, read only on the device).
+            for option in (CONF_IMMICH_URL, CONF_IMMICH_API_KEY, CONF_IMMICH_ALBUM):
+                self.device.custom_settings[option] = (
+                    self.config_entry.options.get(option) or ""
+                )
             home = getVADashboardPath(
                 self.hass, self.device.satellite_id
             ) or self.config_entry.options.get(CONF_DEFAULT_DASHBOARD, "")

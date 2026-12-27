@@ -66,13 +66,6 @@ fun displayConfig(vm: VAViewModel): ConfigSection {
                     ScreenSaverType.IMMICH_CLOCK to "Immich photos with clock",
                 ).map { ConfigOption(it.first, it.second) },
                 get = { c.screenSaverType }, set = { c.screenSaverType = it }),
-            ConfigItem.Text(SCREEN, "Immich server address", "For the Immich photo screen savers, e.g. http://192.168.1.10:2283",
-                Icons.Default.Photo, key = "immich_url", get = { c.immichUrl }, set = { c.immichUrl = it }),
-            ConfigItem.Text(SCREEN, "Immich API key", "Needs permission to read albums and assets. Kept on this device only",
-                Icons.Default.Key, key = "immich_api_key", secret = true, sendToHA = false,
-                get = { c.immichApiKey }, set = { c.immichApiKey = it }),
-            ConfigItem.Text(SCREEN, "Immich album", "The name of an album to show. Empty: random photos from everything",
-                Icons.Default.PhotoAlbum, key = "immich_album", get = { c.immichAlbum }, set = { c.immichAlbum = it }),
             ConfigItem.Options(SCREEN, "Photo time", "How long each photo shows",
                 Icons.Default.Timer, key = "screen_saver_interval",
                 options = listOf("10", "15", "30", "60", "120", "300").map {

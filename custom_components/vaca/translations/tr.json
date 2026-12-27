@@ -318,14 +318,6 @@
             "screen_saver_keeps_webview": {
                 "name": "Ekran koruyucu panoyu durdurmaz"
             }
-        },
-        "text": {
-            "immich_url": {
-                "name": "Immich sunucu adresi"
-            },
-            "immich_album": {
-                "name": "Immich albümü"
-            }
         }
     }
 }

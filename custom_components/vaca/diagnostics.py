@@ -16,6 +16,8 @@ TO_REDACT = {
     CONF_HOST,
     CONF_URL,
     CONF_HA_URL,
+    "immich_url",
+    "immich_api_key",
     "rtsp_url",
     "sendspin_preferred_server",
     "",

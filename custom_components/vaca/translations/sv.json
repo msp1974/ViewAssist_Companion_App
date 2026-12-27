@@ -28,7 +28,10 @@
         "step": {
             "init": {
                 "data": {
-                    "ha_url": "Home Assistant URL"
+                    "ha_url": "Home Assistant URL",
+                    "immich_url": "Immich-serveradress",
+                    "immich_api_key": "Immich API-nyckel",
+                    "immich_album": "Immich-album"
                 },
                 "data_description": {
                     "ha_url": "URL:en som skickas till enheten för att ansluta tillbaka till Home Assistant. Lämna tomt för att använda den interna nätverks-URL:en som är konfigurerad i Home Assistant."
@@ -336,14 +339,6 @@
             },
             "screen_saver_keeps_webview": {
                 "name": "Skärmsläckaren stoppar inte instrumentpanelen"
-            }
-        },
-        "text": {
-            "immich_url": {
-                "name": "Immich-serveradress"
-            },
-            "immich_album": {
-                "name": "Immich-album"
             }
         }
     }
