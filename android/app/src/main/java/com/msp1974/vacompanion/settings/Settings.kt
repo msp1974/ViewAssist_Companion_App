@@ -422,6 +422,11 @@ class APPConfig @Inject constructor(val context: Context) {
         onValueChangedListener(property, oldValue, newValue)
     }
 
+    // Stop the WebView while the screen saver is showing, and start it (and nudge the page) when it ends.
+    var screenSaverStopsWebView: Boolean by Delegates.observable(false) { property, oldValue, newValue ->
+        onValueChangedListener(property, oldValue, newValue)
+    }
+
     var screenSaverDisableOnTouch: Boolean by Delegates.observable(true) { property, oldValue, newValue ->
         onValueChangedListener(property, oldValue, newValue)
     }
@@ -718,6 +723,7 @@ class APPConfig @Inject constructor(val context: Context) {
         settings["screen_timeout"]?.jsonPrimitive?.intOrNull?.let { screenTimeout = it * 1000 }
         settings["bump_sensitivity"]?.jsonPrimitive?.floatOrNull?.let { bumpSensitivity = it / 10 }
         settings["activity_timeout"]?.jsonPrimitive?.intOrNull?.let { activityTimeout = it.coerceAtLeast(0) }
+        settings["screen_saver_stops_webview"]?.jsonPrimitive?.booleanOrNull?.let { screenSaverStopsWebView = it }
         settings["screen_saver_on_inactive"]?.jsonPrimitive?.booleanOrNull?.let { screenSaverOnInactive = it }
         settings["screen_saver"]?.jsonPrimitive?.booleanOrNull?.let { screenSaver = it }
         settings["screen_saver_disable_on_touch"]?.jsonPrimitive?.booleanOrNull?.let { screenSaverDisableOnTouch = it }

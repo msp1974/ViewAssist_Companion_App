@@ -82,6 +82,10 @@ It turns on, and the timeout starts again, with a touch or key press, the quick 
 
 It stays on while the app isn't in front (another app opened from the App Launcher, for instance), while the menu, quick actions or a dialog is open, on the connection and sign-in screens, during a voice interaction and its playback, while an alarm is sounding, while diagnostics are showing and during a file download. Music or Sendspin playing does not keep it on. The timeout is also in the on-device Configuration screen under Display.
 
+### 🌙 Screen saver
+
+The screen saver is a black layer over the dashboard at the lowest brightness, and a touch ends it. The dashboard keeps running underneath, so it stays up to date and Home Assistant stays connected. Turn on **Screen saver stops dashboard** (off by default) to pause the dashboard while the saver shows, which saves battery on busy dashboards; it starts again, and the page is told it is visible so it reconnects, when the saver ends.
+
 ### ⏰ Next alarm
 
 The **Next alarm** sensor shows the next alarm set in the device's own Android Clock app (a timestamp, `unknown` when none is set), with the app that set it and the local time as attributes. It is separate from the alarms Home Assistant starts on the device. The alarm itself is handled by Android, so it still rings if the app or Home Assistant is down. Use the sensor on a dashboard or as a time trigger for a wake-up routine. To open the Clock app on the device itself (for example when VACA is the home app), add it to the **App Launcher** in the on-device menu.

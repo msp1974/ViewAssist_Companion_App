@@ -337,6 +337,33 @@ class MainActivity : AppCompatActivity(), EventListener, ComponentCallbacks2 {
         }
     }
 
+    // True while the WebView has been stopped because the screen saver is showing (the setting
+    // "Screen saver stops the dashboard"). Main thread only.
+    private var webViewStoppedForScreenSaver = false
+
+    /**
+     * Stops the WebView while the screen saver shows and starts it again when it ends, with the
+     * page told it is visible, which the HA frontend waits for before it reconnects (#333).
+     */
+    private fun syncWebViewWithScreenSaver() {
+        if (!::webView.isInitialized) return
+        val stop = config.screenSaverStopsWebView && deviceManager.status.value.screenSaverOverlay
+        if (stop && !webViewStoppedForScreenSaver) {
+            Timber.i("Screen saver: stopping the dashboard")
+            webViewStoppedForScreenSaver = true
+            webView.onPause()
+            webView.pauseTimers()
+        } else if (!stop && webViewStoppedForScreenSaver) {
+            Timber.i("Screen saver ended: starting the dashboard")
+            webViewStoppedForScreenSaver = false
+            if (!deviceManager.status.value.screenBlank) {
+                webView.onResume()
+                webView.resumeTimers()
+                webView.reconnectHaIfDisconnected("the screen saver ended", force = true)
+            }
+        }
+    }
+
     private fun applyScreenMode(mode: ScreenOnMode) {
         Timber.d("MainActivity - Applying screen mode: $mode")
         val s = Thread.currentThread().getStackTrace()
@@ -353,6 +380,7 @@ class MainActivity : AppCompatActivity(), EventListener, ComponentCallbacks2 {
                     setOverlay = { viewModel.setScreenBlank(it) },
                     setScreenSaver = { viewModel.setScreenSaverOverlay(it) },
                 )
+                syncWebViewWithScreenSaver()
             } finally {
                 screenOffInProgress = false
                 config.screenSaver = mode == ScreenOnMode.ON_DARK
@@ -571,7 +599,7 @@ class MainActivity : AppCompatActivity(), EventListener, ComponentCallbacks2 {
         // intentionally blank (off), otherwise this would wake up any autoplaying dashboard video
         // (e.g. a live camera card) and drive media.codec CPU while blank. (The screen saver is a
         // layer over the running dashboard, so it is not that.)
-        if (::webView.isInitialized && !viewModel.vacaState.value.screenBlank) {
+        if (::webView.isInitialized && !viewModel.vacaState.value.screenBlank && !webViewStoppedForScreenSaver) {
             webView.onResume()
             webView.resumeTimers()
             webView.reconnectHaIfDisconnected("resume")
@@ -736,6 +764,7 @@ class MainActivity : AppCompatActivity(), EventListener, ComponentCallbacks2 {
                         }
                     }
                     "screenTimeout" -> screen.setScreenTimeout(config.screenTimeout)
+                    "screenSaverStopsWebView" -> syncWebViewWithScreenSaver()
                     "hideSystemUI", "show_status_bar" -> screen.hideSystemUI(window, !config.showStatusBar)
                     else -> consumed = false
                 }

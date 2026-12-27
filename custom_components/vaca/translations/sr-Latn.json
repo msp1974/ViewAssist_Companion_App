@@ -301,6 +301,9 @@
             },
             "screen_saver_on_inactive": {
                 "name": "Čuvar ekrana pri neaktivnosti"
+            },
+            "screen_saver_stops_webview": {
+                "name": "Čuvar ekrana zaustavlja kontrolnu tablu"
             }
         }
     }

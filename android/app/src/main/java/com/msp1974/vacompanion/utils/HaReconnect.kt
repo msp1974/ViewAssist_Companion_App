@@ -37,6 +37,21 @@ object HaReconnect {
         })();
     """
 
+    /**
+     * For when the page has just been started again (the screen saver ended): tell the frontend it
+     * is visible whether or not it thinks it is connected, since it may be waiting for exactly that
+     * event. Still never when the page is hidden, and the same words come back.
+     */
+    const val FORCE_SCRIPT = """
+        (function () {
+          if (document.hidden) { return 'hidden'; }
+          var ha = document.querySelector('home-assistant');
+          if (!ha || !ha.hass) { return 'no-hass'; }
+          document.dispatchEvent(new Event('visibilitychange'));
+          return 'dispatched';
+        })();
+    """
+
     enum class Outcome {
         /** Home Assistant says it is connected: nothing to do, stop. */
         CONNECTED,

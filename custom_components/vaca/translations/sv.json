@@ -313,6 +313,9 @@
             },
             "screen_saver_on_inactive": {
                 "name": "Skärmsläckare vid inaktivitet"
+            },
+            "screen_saver_stops_webview": {
+                "name": "Skärmsläckaren stoppar instrumentpanelen"
             }
         }
     }

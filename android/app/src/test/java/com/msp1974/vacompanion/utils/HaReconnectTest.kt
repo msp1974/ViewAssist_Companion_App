@@ -43,3 +43,17 @@ class HaReconnectTest {
         assertTrue(HaReconnect.MAX_ATTEMPTS * HaReconnect.RETRY_INTERVAL_MS in 8_000L..20_000L)
     }
 }
+
+class HaReconnectForceScriptTest {
+    @Test fun theForcedScriptSendsTheEventWhateverTheConnectionButNeverWhenHidden() {
+        val s = HaReconnect.FORCE_SCRIPT
+        assertTrue(s.indexOf("document.hidden") < s.indexOf("dispatchEvent"))
+        assertFalse(s.contains("connected"))
+        assertTrue(s.contains("new Event('visibilitychange')"))
+    }
+
+    @Test fun theForcedScriptNeverReloadsThePage() {
+        assertFalse(HaReconnect.FORCE_SCRIPT.contains("reload"))
+        assertFalse(HaReconnect.FORCE_SCRIPT.contains("location"))
+    }
+}

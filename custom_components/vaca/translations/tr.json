@@ -294,6 +294,9 @@
             },
             "screen_saver_on_inactive": {
                 "name": "Hareketsizlikte ekran koruyucu"
+            },
+            "screen_saver_stops_webview": {
+                "name": "Ekran koruyucu panoyu durdurur"
             }
         }
     }

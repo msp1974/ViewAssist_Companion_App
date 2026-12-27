@@ -396,24 +396,36 @@ class CustomWebView @JvmOverloads constructor(
      * After the screen comes on, makes sure a dashboard stuck on "connection lost" reconnects
      * (#333, see [HaReconnect]). Does nothing when Home Assistant is connected, so it is safe to call
      * on every wake. A newer call replaces one still waiting.
+     *
+     * With [force] the first try sends the visibility event whether or not HA looks connected, for
+     * when the page has just been started again and may be waiting for exactly that.
      */
-    fun reconnectHaIfDisconnected(reason: String) {
+    fun reconnectHaIfDisconnected(reason: String, force: Boolean = false) {
         reconnectJob?.cancel()
         reconnectJob = scope.launch {
             delay(HaReconnect.INITIAL_DELAY_MS)
+            // Until the forced event has gone (the page may still be hidden or coming up).
+            var forcePending = force
             for (attempt in 1..HaReconnect.MAX_ATTEMPTS) {
                 val outcome = withContext(Dispatchers.Main) {
                     if (!isShowingHomeAssistant()) {
                         HaReconnect.Outcome.NOT_HOME_ASSISTANT
                     } else {
                         suspendCancellableCoroutine { cont ->
-                            evaluateJavascript(HaReconnect.SCRIPT) { cont.resume(HaReconnect.parse(it)) }
+                            val script = if (forcePending) HaReconnect.FORCE_SCRIPT else HaReconnect.SCRIPT
+                            evaluateJavascript(script) { cont.resume(HaReconnect.parse(it)) }
                         }
                     }
                 }
                 if (outcome == HaReconnect.Outcome.DISPATCHED) {
-                    Timber.i("Home Assistant was disconnected after $reason: asked the page to reconnect (attempt $attempt of ${HaReconnect.MAX_ATTEMPTS})")
+                    if (forcePending) {
+                        forcePending = false
+                        Timber.i("Sent the page a visibilitychange after $reason")
+                    } else {
+                        Timber.i("Home Assistant was disconnected after $reason: asked the page to reconnect (attempt $attempt of ${HaReconnect.MAX_ATTEMPTS})")
+                    }
                 }
+                // After the forced event, carry on: check that it did connect.
                 if (outcome.done) break
                 delay(HaReconnect.RETRY_INTERVAL_MS)
             }
