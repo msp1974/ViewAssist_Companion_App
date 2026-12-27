@@ -29,7 +29,7 @@ android {
     // versionCode: version.properties holds the baseline, committed and changed only when a release
     // is cut, so builds never modify a tracked file. The running counter for local builds is in
     // .version-counter (git-ignored), so discarding changes, rebasing or switching branches can't
-    // lower it, which would make a device refuse the install as a downgrade. The code is the larger
+    // lower it, which would make a device refuse the installation as a downgrade. The code is the larger
     // of the two plus one. It only moves up for a build that makes an APK or bundle; syncing,
     // lint and unit tests reuse the current number.
     val versionPropsFile = file("../version.properties")
@@ -41,6 +41,7 @@ android {
         val baseline = versionProps["VERSION_CODE"].toString().trim().toInt()
         val counter = versionCounterFile.takeIf { it.canRead() }?.readText()?.trim()?.toIntOrNull() ?: 0
         val current = maxOf(baseline, counter)
+        //noinspection WrongGradleMethod
         val makesPackage = gradle.startParameter.taskNames.any { task ->
             listOf("assemble", "install", "bundle", "package").any { task.contains(it, ignoreCase = true) }
         }
@@ -53,6 +54,7 @@ android {
     defaultConfig {
         applicationId = "com.msp1974.vacompanion"
         minSdk = 26
+        //noinspection OldTargetApi
         targetSdk = 36
         versionName = "0.15.0-beta2"
         versionCode = code
@@ -99,6 +101,7 @@ android {
         create("arm") {
             dimension = "abi"
             ndk {
+                //noinspection ChromeOsAbiSupport
                 abiFilters += listOf("arm64-v8a", "armeabi-v7a")
             }
         }
@@ -201,6 +204,6 @@ dependencies {
     implementation(libs.mlkit.face.detection)
     implementation(libs.hilt.android)
     ksp(libs.hilt.android.compiler)
-    ksp("org.jetbrains.kotlin:kotlin-metadata-jvm:2.5.0")
-    annotationProcessor("org.jetbrains.kotlin:kotlin-metadata-jvm:2.5.0")
+    ksp(libs.kotlin.metadata.jvm)
+    annotationProcessor(libs.kotlin.metadata.jvm)
 }
