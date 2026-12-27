@@ -46,6 +46,7 @@ class ActivitySensor(
     private val tracker = object : ActivityTracker(config.activityTimeout * 1000L) {
         override fun onChange(active: Boolean) {
             Timber.d("Activity: $active (holds: ${heldKeys()})")
+            if (!active) startScreenSaverIfWanted()
             Sensor.sensorWorkerScope.launch { onSensorUpdated(basicSensor.id, active) }
         }
     }
@@ -69,6 +70,8 @@ class ActivitySensor(
             ActivityEvents.HOLD -> hold(event.oldValue as? String ?: return, event.newValue == true)
             "diagnosticsEnabled" -> hold("diagnostics", event.newValue == true)
             "activityTimeout" -> tracker.setTimeout((event.newValue as Int) * 1000L)
+            // Switched on while already inactive: start it now rather than at the next change.
+            "screenSaverOnInactive" -> if (event.newValue == true && !tracker.active) startScreenSaverIfWanted()
             "currentPath" -> trigger("path changed to ${event.newValue}")
             "deviceBump" -> trigger("bump")
             // 0 is "near" for the proximity sensor.
@@ -76,6 +79,13 @@ class ActivitySensor(
             "motion" -> if (event.newValue == true) trigger("motion")
             "screenOn" -> if (event.newValue == true) trigger("screen switched on")
             "screenSaver" -> if (event.newValue == false) trigger("screen saver ended")
+        }
+    }
+
+    private fun startScreenSaverIfWanted() {
+        if (shouldStartScreenSaver(config.screenSaverOnInactive, config.screenOn, config.screenSaver)) {
+            Timber.i("Inactive: starting the screen saver")
+            config.screenSaver = true
         }
     }
 

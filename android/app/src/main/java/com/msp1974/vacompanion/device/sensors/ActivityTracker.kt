@@ -105,6 +105,13 @@ abstract class ActivityTracker(
 }
 
 /**
+ * Whether going inactive should start the screen saver: only if that is switched on, the screen
+ * is on (a screen that is off needs nothing) and the saver isn't already showing.
+ */
+fun shouldStartScreenSaver(enabled: Boolean, screenOn: Boolean, screenSaverOn: Boolean): Boolean =
+    enabled && screenOn && !screenSaverOn
+
+/**
  * How the rest of the app reports activity: through the config's event broadcaster like other
  * cross-cutting state, so nothing needs a reference to the sensor.
  */

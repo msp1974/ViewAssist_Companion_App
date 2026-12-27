@@ -240,15 +240,17 @@
             "activity_timeout": {
                 "name": "Aktivitäts-Timeout",
                 "state": {
+                    "0": "Nie",
+                    "15": "15 Sekunden",
                     "30": "30 Sekunden",
                     "60": "1 Minute",
                     "120": "2 Minuten",
                     "300": "5 Minuten",
                     "600": "10 Minuten",
-                    "900": "15 Minuten",
+                    "1200": "20 Minuten",
                     "1800": "30 Minuten",
-                    "3600": "1 Stunde",
-                    "0": "Nie"
+                    "2700": "45 Minuten",
+                    "3600": "60 Minuten"
                 }
             }
         },
@@ -355,6 +357,9 @@
             },
             "rtsp_enabled": {
                 "name": "Videostream aktiviert"
+            },
+            "screen_saver_on_inactive": {
+                "name": "Bildschirmschoner bei Inaktivität"
             }
         },
         "camera": {

@@ -208,15 +208,17 @@
             "activity_timeout": {
                 "name": "Tidsgräns för aktivitet",
                 "state": {
+                    "0": "Aldrig",
+                    "15": "15 sekunder",
                     "30": "30 sekunder",
                     "60": "1 minut",
                     "120": "2 minuter",
                     "300": "5 minuter",
                     "600": "10 minuter",
-                    "900": "15 minuter",
+                    "1200": "20 minuter",
                     "1800": "30 minuter",
-                    "3600": "1 timme",
-                    "0": "Aldrig"
+                    "2700": "45 minuter",
+                    "3600": "60 minuter"
                 }
             }
         },
@@ -308,6 +310,9 @@
             },
             "night_mode": {
                 "name": "Nattläge"
+            },
+            "screen_saver_on_inactive": {
+                "name": "Skärmsläckare vid inaktivitet"
             }
         }
     }

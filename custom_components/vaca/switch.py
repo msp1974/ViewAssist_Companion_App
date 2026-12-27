@@ -48,6 +48,7 @@ async def async_setup_entry(
         WyomingSatelliteAlarmSwitch(device),
         WyomingSatelliteScreenOnWakeWordSwitch(device),
         WyomingSatelliteScreenSaverSwitch(device),
+        WyomingSatelliteScreenSaverOnInactiveSwitch(device),
         WyomingSatelliteSendSpinSwitch(device),
         WyomingSatelliteSendSpinOverlaySwitch(device),
         WyomingSatelliteBluetoothProxySwitch(device),
@@ -395,6 +396,18 @@ class WyomingSatelliteScreenSaverSwitch(BaseFeedbackSwitch):
         key="screen_saver",
         translation_key="screen_saver",
         icon="mdi:monitor-shimmer",
+    )
+    default_on = False
+
+
+class WyomingSatelliteScreenSaverOnInactiveSwitch(BaseFeedbackSwitch):
+    """Entity to start the screen saver when the Activity sensor goes off."""
+
+    entity_description = SwitchEntityDescription(
+        key="screen_saver_on_inactive",
+        translation_key="screen_saver_on_inactive",
+        icon="mdi:sleep",
+        entity_category=EntityCategory.CONFIG,
     )
     default_on = False
 

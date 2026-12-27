@@ -187,15 +187,17 @@
             "activity_timeout": {
                 "name": "Vremensko ograničenje aktivnosti",
                 "state": {
+                    "0": "Nikada",
+                    "15": "15 sekundi",
                     "30": "30 sekundi",
                     "60": "1 minut",
                     "120": "2 minuta",
                     "300": "5 minuta",
                     "600": "10 minuta",
-                    "900": "15 minuta",
+                    "1200": "20 minuta",
                     "1800": "30 minuta",
-                    "3600": "1 sat",
-                    "0": "Nikada"
+                    "2700": "45 minuta",
+                    "3600": "60 minuta"
                 }
             }
         },
@@ -296,6 +298,9 @@
             },
             "night_mode": {
                 "name": "Noćni režim"
+            },
+            "screen_saver_on_inactive": {
+                "name": "Čuvar ekrana pri neaktivnosti"
             }
         }
     }

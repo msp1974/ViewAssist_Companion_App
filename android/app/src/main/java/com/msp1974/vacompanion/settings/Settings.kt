@@ -413,6 +413,11 @@ class APPConfig @Inject constructor(val context: Context) {
         onValueChangedListener(property, oldValue, newValue)
     }
 
+    // Start the screen saver when the activity sensor goes inactive (#314).
+    var screenSaverOnInactive: Boolean by Delegates.observable(false) { property, oldValue, newValue ->
+        onValueChangedListener(property, oldValue, newValue)
+    }
+
     var screenSaver: Boolean by Delegates.observable(false) { property, oldValue, newValue ->
         onValueChangedListener(property, oldValue, newValue)
     }
@@ -713,6 +718,7 @@ class APPConfig @Inject constructor(val context: Context) {
         settings["screen_timeout"]?.jsonPrimitive?.intOrNull?.let { screenTimeout = it * 1000 }
         settings["bump_sensitivity"]?.jsonPrimitive?.floatOrNull?.let { bumpSensitivity = it / 10 }
         settings["activity_timeout"]?.jsonPrimitive?.intOrNull?.let { activityTimeout = it.coerceAtLeast(0) }
+        settings["screen_saver_on_inactive"]?.jsonPrimitive?.booleanOrNull?.let { screenSaverOnInactive = it }
         settings["screen_saver"]?.jsonPrimitive?.booleanOrNull?.let { screenSaver = it }
         settings["screen_saver_disable_on_touch"]?.jsonPrimitive?.booleanOrNull?.let { screenSaverDisableOnTouch = it }
         settings["screen_orientation_mode"]?.jsonPrimitive?.contentOrNull?.let { screenOrientationMode = it }

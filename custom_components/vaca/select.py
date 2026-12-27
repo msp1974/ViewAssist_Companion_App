@@ -379,7 +379,7 @@ class WyomingSatelliteActivityTimeoutSelect(BaseFeedbackSelectEntity):
     )
     _attr_default_option = "60"
     # Seconds; 0 means never go off.
-    _attr_options = ["30", "60", "120", "300", "600", "900", "1800", "3600", "0"]
+    _attr_options = ["0", "15", "30", "60", "120", "300", "600", "1200", "1800", "2700", "3600"]
 
     def _option_value_convert(self, option: str) -> int:
         """Convert the option to the number of seconds the device expects."""

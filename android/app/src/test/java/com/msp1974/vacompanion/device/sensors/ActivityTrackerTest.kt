@@ -146,3 +146,12 @@ class ActivityTrackerTest {
         assertEquals(listOf(false), changes)
     }
 }
+
+class ShouldStartScreenSaverTest {
+    @Test fun startsOnlyWhenWantedTheScreenIsOnAndTheSaverIsNot() {
+        assertTrue(shouldStartScreenSaver(enabled = true, screenOn = true, screenSaverOn = false))
+        assertFalse(shouldStartScreenSaver(enabled = false, screenOn = true, screenSaverOn = false))
+        assertFalse(shouldStartScreenSaver(enabled = true, screenOn = false, screenSaverOn = false))
+        assertFalse(shouldStartScreenSaver(enabled = true, screenOn = true, screenSaverOn = true))
+    }
+}

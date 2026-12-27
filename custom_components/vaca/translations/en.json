@@ -276,15 +276,17 @@
             "activity_timeout": {
                 "name": "Activity timeout",
                 "state": {
+                    "0": "Never",
+                    "15": "15 seconds",
                     "30": "30 seconds",
                     "60": "1 minute",
                     "120": "2 minutes",
                     "300": "5 minutes",
                     "600": "10 minutes",
-                    "900": "15 minutes",
+                    "1200": "20 minutes",
                     "1800": "30 minutes",
-                    "3600": "1 hour",
-                    "0": "Never"
+                    "2700": "45 minutes",
+                    "3600": "60 minutes"
                 }
             }
         },
@@ -391,6 +393,9 @@
             },
             "night_mode": {
                 "name": "Night mode"
+            },
+            "screen_saver_on_inactive": {
+                "name": "Screen saver when inactive"
             }
         }
     }

@@ -76,7 +76,7 @@ Controls, sensors and events are described in [Sensors, Controls & Events](https
 
 ### 👆 Activity
 
-The **Activity** binary sensor is on while someone is using the device and goes off after the **Activity timeout** (a select: 30 seconds to 1 hour, default 1 minute, or Never to keep it on) with nothing happening. Use it in automations, for example to dim a light or change a dashboard when the room has been idle.
+The **Activity** binary sensor is on while someone is using the device and goes off after the **Activity timeout** (Never, 15 or 30 seconds, then 1, 2, 5, 10, 20, 30, 45 or 60 minutes; default 1 minute) with nothing happening. Turn on **Screen saver when inactive** to start the screen saver when it goes off (touch or the wake word ends it, as normal). Use it in automations, for example to dim a light or change a dashboard when the room has been idle.
 
 It turns on, and the timeout starts again, with a touch or key press, the quick actions menu opening, a wake word this device answers, the start of a voice response, a change of dashboard page, motion or a face seen by the camera, something near the proximity sensor, a bump, a charger plugged in or out, a turn of the device, the screen being switched on or the screen saver ended from Home Assistant, and these actions from Home Assistant: wake, navigate, interrupt, toast message, play, pause and stop.
 
