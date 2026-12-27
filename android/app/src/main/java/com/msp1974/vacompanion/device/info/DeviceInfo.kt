@@ -48,6 +48,7 @@ class DeviceInfo @Inject constructor(val context: Context, val config: APPConfig
             put("has_front_camera", hardware.hasFrontCamera)
             put("has_rtsp", hardware.hasFrontCamera)
             put("rtsp_url", rtspUrl())
+            put("ip_address", Helpers.getIpv4HostAddress())
             put("has_dnd", features.supportsDND)
             put("proximity_sensor_type", hardware.proximitySensorType)
             putJsonObject("audio") {

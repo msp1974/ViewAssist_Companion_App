@@ -243,6 +243,22 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
         volumeObserver?.register()
 
         scope.launch {
+            // HA shows the device's IP address (an attribute of the app version sensor), so tell it
+            // when that changes: a new Wi-Fi network, a new DHCP lease.
+            var sentIp = Helpers.getIpv4HostAddress()
+            deviceManager.networkStatus.collect {
+                // The address arrives a moment after the network is reported available.
+                delay(IP_SETTLE_MS.milliseconds)
+                val ip = Helpers.getIpv4HostAddress()
+                if (ip.isNotEmpty() && ip != sentIp && state == SatelliteState.RUNNING) {
+                    Timber.i("IP address changed from $sentIp to $ip - sending capabilities")
+                    sentIp = ip
+                    sendCapabilities()
+                }
+            }
+        }
+
+        scope.launch {
             warmUpAudioResources()
             startSensorMonitor()
             startWakeWordDetection()
@@ -1345,6 +1361,7 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
         fun isoNow(): String = DateTimeFormatter.ISO_INSTANT.format(Instant.now())
 
         private const val AUDIO_DEVICE_DEBOUNCE_MS = 1000L
+        private const val IP_SETTLE_MS = 2000L
 
         // Bounds on automatic recovery after the wake word engine fails on its own - see
         // handleWakeWordEngineFailure().

@@ -44,7 +44,7 @@ Each device is added with a full set of entities and an action for your automati
 | **Switches** | Mute, screen, auto brightness, screen always on, dark mode, do not disturb, continue conversation, alarm, screen saver, motion detection, screen-on triggers, Sendspin, Bluetooth proxy, video stream |
 | **Selects** | Assistant, wake word engine, wake word and sound, screen timeout, orientation, audio input / output, noise suppression, alarm sound |
 | **Numbers** | Mic gain, screen brightness, voice / music / alarm / ducking volume, wake word threshold, zoom, text size, motion / bump / proximity sensitivity |
-| **Sensors** | Battery, light level, orientation, current path, last motion, next alarm, app version, last speech (STT), last response (TTS), last intent |
+| **Sensors** | Battery, light level, orientation, current path, last motion, next alarm, app version (its attributes include the device's IP address), last speech (STT), last response (TTS), last intent |
 | **Binary sensors** | Connected, battery charging, screen, motion, activity |
 | **Buttons** | Wake, interrupt, refresh, wake screen, sleep screen |
 | **Events** | Gesture, proximity |

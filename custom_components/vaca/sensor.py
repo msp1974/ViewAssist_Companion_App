@@ -378,6 +378,7 @@ class WyomingSatelliteAppVersionSensor(_WyomingSatelliteDeviceSensorBase):
             "android_version": self.get_capability("release"),
             "webview_version": self.get_capability("webview_version"),
             "has_battery": self.get_capability("has_battery"),
+            "ip_address": self.get_capability("ip_address") or None,
             "has_front_camera": self.get_capability("has_front_camera"),
             "has_light_sensor": self._device.has_light_sensor(),
             "sensors": self.get_sensor_names(),
