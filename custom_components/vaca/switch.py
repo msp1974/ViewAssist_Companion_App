@@ -49,7 +49,7 @@ async def async_setup_entry(
         WyomingSatelliteScreenOnWakeWordSwitch(device),
         WyomingSatelliteScreenSaverSwitch(device),
         WyomingSatelliteScreenSaverOnInactiveSwitch(device),
-        WyomingSatelliteScreenSaverStopsWebViewSwitch(device),
+        WyomingSatelliteScreenSaverKeepsWebViewSwitch(device),
         WyomingSatelliteSendSpinSwitch(device),
         WyomingSatelliteSendSpinOverlaySwitch(device),
         WyomingSatelliteBluetoothProxySwitch(device),
@@ -401,13 +401,16 @@ class WyomingSatelliteScreenSaverSwitch(BaseFeedbackSwitch):
     default_on = False
 
 
-class WyomingSatelliteScreenSaverStopsWebViewSwitch(BaseFeedbackSwitch):
-    """Entity to pause the dashboard while the screen saver is showing."""
+class WyomingSatelliteScreenSaverKeepsWebViewSwitch(BaseFeedbackSwitch):
+    """Entity to keep the dashboard running while the screen saver is showing.
+
+    Off (the default): the dashboard is paused while it shows.
+    """
 
     entity_description = SwitchEntityDescription(
-        key="screen_saver_stops_webview",
-        translation_key="screen_saver_stops_webview",
-        icon="mdi:pause-circle-outline",
+        key="screen_saver_keeps_webview",
+        translation_key="screen_saver_keeps_webview",
+        icon="mdi:play-circle-outline",
         entity_category=EntityCategory.CONFIG,
     )
     default_on = False

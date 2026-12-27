@@ -84,7 +84,7 @@ It stays on while the app isn't in front (another app opened from the App Launch
 
 ### 🌙 Screen saver
 
-The screen saver is a black layer over the dashboard at the lowest brightness, and a touch ends it. The dashboard keeps running underneath, so it stays up to date and Home Assistant stays connected. Turn on **Screen saver stops dashboard** (off by default) to pause the dashboard while the saver shows, which saves battery on busy dashboards; it starts again, and the page is told it is visible so it reconnects, when the saver ends.
+The screen saver is a black layer over the dashboard at the lowest brightness, and a touch ends it. By default the dashboard is paused while the saver shows, which saves battery on busy dashboards; it starts again, and the page is told it is visible so it reconnects, when the saver ends. Turn on **Screen saver does not stop dashboard** (off by default) to keep it running underneath, so it stays up to date and Home Assistant stays connected.
 
 ### ⏰ Next alarm
 

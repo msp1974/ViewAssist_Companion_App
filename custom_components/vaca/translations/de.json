@@ -361,8 +361,8 @@
             "screen_saver_on_inactive": {
                 "name": "Bildschirmschoner bei Inaktivität"
             },
-            "screen_saver_stops_webview": {
-                "name": "Bildschirmschoner stoppt Dashboard"
+            "screen_saver_keeps_webview": {
+                "name": "Bildschirmschoner stoppt Dashboard nicht"
             }
         },
         "camera": {

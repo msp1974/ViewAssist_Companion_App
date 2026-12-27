@@ -337,8 +337,8 @@ class MainActivity : AppCompatActivity(), EventListener, ComponentCallbacks2 {
         }
     }
 
-    // True while the WebView has been stopped because the screen saver is showing (the setting
-    // "Screen saver stops the dashboard"). Main thread only.
+    // True while the WebView has been stopped because the screen saver is showing (unless the
+    // setting "Screen saver does not stop dashboard" is on). Main thread only.
     private var webViewStoppedForScreenSaver = false
 
     /**
@@ -347,7 +347,7 @@ class MainActivity : AppCompatActivity(), EventListener, ComponentCallbacks2 {
      */
     private fun syncWebViewWithScreenSaver() {
         if (!::webView.isInitialized) return
-        val stop = config.screenSaverStopsWebView && deviceManager.status.value.screenSaverOverlay
+        val stop = !config.screenSaverKeepsWebView && deviceManager.status.value.screenSaverOverlay
         if (stop && !webViewStoppedForScreenSaver) {
             Timber.i("Screen saver: stopping the dashboard")
             webViewStoppedForScreenSaver = true
@@ -764,7 +764,7 @@ class MainActivity : AppCompatActivity(), EventListener, ComponentCallbacks2 {
                         }
                     }
                     "screenTimeout" -> screen.setScreenTimeout(config.screenTimeout)
-                    "screenSaverStopsWebView" -> syncWebViewWithScreenSaver()
+                    "screenSaverKeepsWebView" -> syncWebViewWithScreenSaver()
                     "hideSystemUI", "show_status_bar" -> screen.hideSystemUI(window, !config.showStatusBar)
                     else -> consumed = false
                 }

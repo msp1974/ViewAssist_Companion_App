@@ -397,8 +397,8 @@
             "screen_saver_on_inactive": {
                 "name": "Screen saver when inactive"
             },
-            "screen_saver_stops_webview": {
-                "name": "Screen saver stops dashboard"
+            "screen_saver_keeps_webview": {
+                "name": "Screen saver does not stop dashboard"
             }
         }
     }
