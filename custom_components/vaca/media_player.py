@@ -258,7 +258,7 @@ class WyomingScreenSaverMediaPlayer(VASatelliteEntity, MediaPlayerEntity, Restor
     browse the media sources (cameras, radio and speech are hidden) in the media browser, and play
     a folder to make it the screen saver folder. The device is sent signed addresses of some of the
     pictures in that folder, refreshed every hour, so it needs no access to the media source.
-    The chosen folder is the media content id and media title of the entity.
+    The chosen folder is the state of the entity, and its media content id and media title.
     """
 
     entity_description = MediaPlayerEntityDescription(
@@ -274,6 +274,17 @@ class WyomingScreenSaverMediaPlayer(VASatelliteEntity, MediaPlayerEntity, Restor
     )
     _SETTING = "screen_saver_images"
     _IMAGES_EVERY = timedelta(hours=1)
+
+    @property
+    def state(self) -> str | None:  # type: ignore[override]
+        """The chosen folder (the player never plays, so a playing state would say nothing).
+
+        Home Assistant stores any text as a state; this player only browses and chooses, so the
+        browse/choose controls don't depend on it. Idle while nothing is chosen.
+        """
+        if self._attr_media_title:
+            return str(self._attr_media_title)[:255]
+        return MediaPlayerState.IDLE
 
     def __init__(self, device: VASatelliteDevice) -> None:
         """Initialize."""
