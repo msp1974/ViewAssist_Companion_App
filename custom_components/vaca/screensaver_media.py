@@ -1,7 +1,7 @@
 """Pictures for the Media Source screen savers.
 
-The media sources and folders that hold pictures (every media source except cameras, radio and
-speech) are listed for a select entity, and the pictures in the chosen folder are turned into signed
+A media player entity (device class projector) lets the user browse the media sources (except
+cameras, radio and speech) and choose a folder, and the pictures in the chosen folder are turned into signed
 addresses that the device downloads from Home Assistant, so the device needs no key or other access
 of its own to the source.
 """
@@ -11,7 +11,6 @@ from __future__ import annotations
 import asyncio
 import logging
 import random
-from collections.abc import Callable
 from typing import Any
 
 from homeassistant.components import media_source
@@ -24,15 +23,9 @@ from homeassistant.exceptions import HomeAssistantError
 
 _LOGGER = logging.getLogger(__name__)
 
-# Media sources that are never looked in: streams of cameras, radio and speech, which have no
-# pictures to show (and can be slow or endless to browse).
+# Media sources that are never offered: streams of cameras, radio and speech, which have no
+# pictures to show.
 EXCLUDED_SOURCES = ("camera", "radio_browser", "tts")
-# The most folders offered.
-MAX_FOLDERS = 200
-# How many folder levels are looked in under each media source for pictures.
-MAX_BROWSE_DEPTH = 5
-# The most folders opened when listing in total, so a huge library can't keep it busy for ever.
-MAX_VISITS = 400
 # How many pictures are sent to the device, out of how many are looked at to choose them.
 MAX_IMAGES = 40
 MAX_CANDIDATES = 300
@@ -67,73 +60,36 @@ async def _browse(hass: HomeAssistant, media_content_id: str | None) -> BrowseMe
         return None
 
 
-async def async_list_folders(
-    hass: HomeAssistant,
-    on_source: Callable[[dict[str, str]], None] | None = None,
-) -> dict[str, str]:
-    """List the folders of the media sources that have pictures in them.
+async def async_browse_folders(hass: HomeAssistant, media_content_id: str | None) -> BrowseMedia:
+    """Browse the media sources for the screen saver folder picker.
 
-    Every media source is looked in except EXCLUDED_SOURCES, down MAX_BROWSE_DEPTH levels. A
-    source or folder is only listed if it holds a picture the device can show, directly or in a
-    folder inside it. Returns a title (a path such as "Immich / Home / albums / Holiday") for each
-    folder's media content id, in the order found, with unique titles. The sources are looked at one
-    after another, yielding between folders so Home Assistant is never held up, and [on_source] is
-    called with everything found so far after each one, so a select can fill up as it goes.
+    The same as the media browser of any media player, except that the sources in
+    EXCLUDED_SOURCES (cameras, radio, speech) are hidden, only pictures the device can show are
+    listed, and every folder can be "played" (chosen as the screen saver folder).
     """
-    root = await _browse(hass, None)
-    if root is None or not root.children:
-        return {}
+    item = await media_source.async_browse_media(
+        hass,
+        media_content_id,
+        content_filter=lambda child: (child.media_content_type or "").lower() in IMAGE_TYPES,
+    )
+    if media_content_id is None and item.children:
+        item.children = [
+            child
+            for child in item.children
+            if _source_domain(child.media_content_id) not in EXCLUDED_SOURCES
+        ]
+    if media_content_id is not None:
+        item.can_play = item.can_expand
+    for child in item.children or []:
+        if child.can_expand:
+            child.can_play = True
+    return item
 
-    folders: dict[str, str] = {}
-    used: set[str] = set()
-    visited = 0
 
-    async def walk(media_content_id: str, path: list[str], depth: int, found: dict[str, str]) -> bool:
-        """Walk a folder; return whether it has pictures."""
-        nonlocal visited
-        if visited >= MAX_VISITS:
-            return False
-        visited += 1
-        # Let anything else waiting get on with it between folders.
-        await asyncio.sleep(0)
-        item = await _browse(hass, media_content_id)
-        if item is None or not item.children:
-            return False
-
-        # Keep the order of the folders (the folder before the ones inside it), and drop it again
-        # if nothing in it turns out to be a picture.
-        title = " / ".join(path)
-        unique = title
-        number = 2
-        while unique in used:
-            unique = f"{title} ({number})"
-            number += 1
-        used.add(unique)
-        found[unique] = media_content_id
-
-        has_pictures = any(_is_image(child) for child in item.children)
-        if depth < MAX_BROWSE_DEPTH:
-            for child in item.children:
-                if child.can_expand and child.media_content_id:
-                    if await walk(child.media_content_id, [*path, str(child.title)], depth + 1, found):
-                        has_pictures = True
-
-        if not has_pictures:
-            del found[unique]
-            used.discard(unique)
-        return has_pictures
-
-    for source in root.children:
-        if not source.media_content_id or not source.can_expand:
-            continue
-        if _source_domain(source.media_content_id) in EXCLUDED_SOURCES:
-            continue
-        found: dict[str, str] = {}
-        await walk(source.media_content_id, [str(source.title)], 1, found)
-        folders.update(found)
-        if found and on_source is not None:
-            on_source(dict(list(folders.items())[:MAX_FOLDERS]))
-    return dict(list(folders.items())[:MAX_FOLDERS])
+async def async_folder_title(hass: HomeAssistant, media_content_id: str) -> str | None:
+    """The title of a media source folder, or None if it can't be found."""
+    item = await _browse(hass, media_content_id)
+    return str(item.title) if item is not None else None
 
 
 async def async_get_image_urls(hass: HomeAssistant, media_content_id: str) -> list[str]:

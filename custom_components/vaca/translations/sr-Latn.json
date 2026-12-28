@@ -69,6 +69,9 @@
                     "paused": "Pauzirano",
                     "idle": "Mirovanje"
                 }
+            },
+            "screen_saver_media": {
+                "name": "Fascikla čuvara ekrana"
             }
         },
         "number": {
@@ -219,9 +222,6 @@
                     "120": "2 minuta",
                     "300": "5 minuta"
                 }
-            },
-            "screen_saver_media": {
-                "name": "Fascikla čuvara ekrana"
             }
         },
         "sensor": {

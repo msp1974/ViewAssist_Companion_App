@@ -75,6 +75,9 @@
                     "paused": "Pausiert",
                     "idle": "Leerlauf"
                 }
+            },
+            "screen_saver_media": {
+                "name": "Bildschirmschoner-Ordner"
             }
         },
         "number": {
@@ -272,9 +275,6 @@
                     "120": "2 Minuten",
                     "300": "5 Minuten"
                 }
-            },
-            "screen_saver_media": {
-                "name": "Bildschirmschoner-Ordner"
             }
         },
         "sensor": {

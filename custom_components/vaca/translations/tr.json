@@ -66,6 +66,9 @@
                     "paused": "Duraklatıldı",
                     "idle": "Boşta"
                 }
+            },
+            "screen_saver_media": {
+                "name": "Ekran koruyucu klasörü"
             }
         },
         "number": {
@@ -227,9 +230,6 @@
                     "120": "2 dakika",
                     "300": "5 dakika"
                 }
-            },
-            "screen_saver_media": {
-                "name": "Ekran koruyucu klasörü"
             }
         },
         "sensor": {

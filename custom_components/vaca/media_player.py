@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
+from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components import media_source
@@ -17,15 +19,24 @@ from homeassistant.components.media_player import (
     async_process_play_media_url,
 )
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN, EntityCategory
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.restore_state import RestoreEntity
+from homeassistant.helpers.start import async_at_started
 
 from .const import DOMAIN
 from .custom import CustomActions
 from .devices import VASatelliteDevice
 from .entity import VASatelliteEntity
+from .screensaver_media import (
+    async_browse_folders,
+    async_folder_title,
+    async_get_image_urls,
+)
 
 if TYPE_CHECKING:
     from homeassistant.components.wyoming import DomainDataItem
@@ -45,7 +56,14 @@ async def async_setup_entry(
     # Setup is only forwarded for satellites
     assert item.device is not None
 
-    async_add_entities([WyomingMediaPlayer(device)])
+    async_add_entities([WyomingMediaPlayer(device), WyomingScreenSaverMediaPlayer(device)])
+
+    # The "Screen saver folder" select that this player replaced.
+    registry = er.async_get(hass)
+    if old := registry.async_get_entity_id(
+        "select", DOMAIN, f"{device.satellite_id}-screen_saver_media"
+    ):
+        registry.async_remove(old)
 
 
 class WyomingMediaPlayer(VASatelliteEntity, MediaPlayerEntity, RestoreEntity):
@@ -231,3 +249,93 @@ class WyomingMediaPlayer(VASatelliteEntity, MediaPlayerEntity, RestoreEntity):
         self._attr_media_album_name = metadata.get("albumName")
         self._attr_media_image_url = metadata.get("imageUrl")
         self.async_write_ha_state()
+
+
+class WyomingScreenSaverMediaPlayer(VASatelliteEntity, MediaPlayerEntity, RestoreEntity):
+    """Chooses the media source folder the Media Source screen savers show pictures from.
+
+    It plays nothing. Its device class is projector, it can only browse media and "play" media:
+    browse the media sources (cameras, radio and speech are hidden) in the media browser, and play
+    a folder to make it the screen saver folder. The device is sent signed addresses of some of the
+    pictures in that folder, refreshed every hour, so it needs no access to the media source.
+    The chosen folder is the media content id and media title of the entity.
+    """
+
+    entity_description = MediaPlayerEntityDescription(
+        key="screen_saver_media",
+        translation_key="screen_saver_media",
+        device_class=MediaPlayerDeviceClass.PROJECTOR,
+        entity_category=EntityCategory.CONFIG,
+        icon="mdi:folder-image",
+    )
+    _attr_state = MediaPlayerState.IDLE
+    _attr_supported_features = (
+        MediaPlayerEntityFeature.PLAY_MEDIA | MediaPlayerEntityFeature.BROWSE_MEDIA
+    )
+    _SETTING = "screen_saver_images"
+    _IMAGES_EVERY = timedelta(hours=1)
+
+    def __init__(self, device: VASatelliteDevice) -> None:
+        """Initialize."""
+        super().__init__(device)
+        self._busy = asyncio.Lock()
+
+    async def async_added_to_hass(self) -> None:
+        """When entity is added to Home Assistant."""
+        await super().async_added_to_hass()
+
+        state = await self.async_get_last_state()
+        if state is not None and state.state not in (STATE_UNKNOWN, STATE_UNAVAILABLE):
+            self._attr_media_content_id = state.attributes.get("media_content_id")
+            self._attr_media_title = state.attributes.get("media_title")
+
+        # Nothing chosen: the device has no pictures. (When something is chosen the device keeps
+        # the pictures it has until new ones are ready.)
+        if not self._attr_media_content_id:
+            self._device.set_custom_setting(self._SETTING, [], send_to_device=False)
+
+        self.async_on_remove(async_at_started(self.hass, self._async_started))
+        self.async_on_remove(
+            async_track_time_interval(self.hass, self._async_timer, self._IMAGES_EVERY)
+        )
+
+    async def _async_started(self, _hass: HomeAssistant) -> None:
+        """Home Assistant has started (so the media sources have): send the pictures."""
+        self._run()
+
+    async def _async_timer(self, _now: Any) -> None:
+        self._run()
+
+    def _run(self) -> None:
+        """Send the pictures in the background so a slow media source never holds anything up."""
+        self.hass.async_create_background_task(
+            self._async_send_images(), "vaca screen saver media"
+        )
+
+    async def async_browse_media(
+        self, media_content_type: str | None = None, media_content_id: str | None = None
+    ) -> BrowseMedia:
+        """Browse the media sources, to choose the folder."""
+        return await async_browse_folders(self.hass, media_content_id)
+
+    async def async_play_media(
+        self, media_type: str, media_id: str, **kwargs: Any
+    ) -> None:
+        """Choose the folder (media_id is its media source id)."""
+        self._attr_media_content_id = media_id
+        self._attr_media_title = await async_folder_title(self.hass, media_id) or media_id
+        self.async_write_ha_state()
+        self._run()
+
+    async def _async_send_images(self) -> None:
+        """Send the device pictures from the chosen folder."""
+        async with self._busy:
+            if not (media_id := self._attr_media_content_id):
+                self._device.set_custom_setting(self._SETTING, [])
+                return
+            urls = await async_get_image_urls(self.hass, media_id)
+            if not urls:
+                _LOGGER.warning(
+                    "No pictures found in %s for the screen saver", self._attr_media_title
+                )
+            self._device.set_custom_setting(self._SETTING, urls)

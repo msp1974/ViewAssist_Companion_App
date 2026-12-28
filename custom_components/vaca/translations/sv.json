@@ -78,6 +78,9 @@
                     "paused": "Pausad",
                     "idle": "Inaktiv"
                 }
+            },
+            "screen_saver_media": {
+                "name": "Skärmsläckarmapp"
             }
         },
         "number": {
@@ -240,9 +243,6 @@
                     "120": "2 minuter",
                     "300": "5 minuter"
                 }
-            },
-            "screen_saver_media": {
-                "name": "Skärmsläckarmapp"
             }
         },
         "sensor": {
