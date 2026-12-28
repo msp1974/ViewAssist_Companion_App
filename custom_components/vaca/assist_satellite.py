@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from collections.abc import Coroutine
 from contextvars import ContextVar
 from inspect import Parameter, signature
 from pathlib import Path
@@ -132,6 +133,9 @@ class ViewAssistSatelliteEntity(WyomingAssistSatellite, VASatelliteEntity):
         AssistSatelliteEntityFeature.ANNOUNCE
         | AssistSatelliteEntityFeature.START_CONVERSATION
     )
+    _tts_active_run: int | None = None
+    _tts_audio_started: bool = False
+    _pending_pipeline_ended_run: int | None = None
 
     def __init__(
         self,
@@ -161,6 +165,9 @@ class ViewAssistSatelliteEntity(WyomingAssistSatellite, VASatelliteEntity):
 
         # Incremented on every pipeline run so stale TTS timeouts can be ignored
         self._pipeline_run_count = 0
+        self._tts_active_run = None
+        self._tts_audio_started = False
+        self._pending_pipeline_ended_run = None
         # The wake word that started the current voice interaction. It picks the assistant:
         # the second wake word runs the second pipeline.
         self._run_wake_word: str | None = None
@@ -266,6 +273,9 @@ class ViewAssistSatelliteEntity(WyomingAssistSatellite, VASatelliteEntity):
     async def on_restart(self) -> None:
         """Block until pipeline loop will be restarted."""
         self._run_wake_word = None
+        self._tts_active_run = None
+        self._tts_audio_started = False
+        self._pending_pipeline_ended_run = None
         self._reset_wake_audio()
         _LOGGER.debug(
             "Satellite %s has been disconnected. Reconnecting in %s second(s)",
@@ -301,6 +311,14 @@ class ViewAssistSatelliteEntity(WyomingAssistSatellite, VASatelliteEntity):
                 self._async_send_full_settings(update_device_info=True),
                 "send full settings",
             )
+
+        elif AudioStart.is_type(event.type):
+            if self._tts_active_run == self._pipeline_run_count:
+                self._tts_audio_started = True
+                if self._pending_pipeline_ended_run == self._pipeline_run_count:
+                    self._pending_pipeline_ended_run = None
+                    if self._client is not None:
+                        await self._client.write_event(PipelineEnded().event())
 
     async def _async_wait_for_ha_started(self) -> None:
         """Wait until Home Assistant has finished starting."""
@@ -602,6 +620,9 @@ class ViewAssistSatelliteEntity(WyomingAssistSatellite, VASatelliteEntity):
         MSP - Added by MSP1974 2025-07-08
         """
         if event.type == assist_pipeline.PipelineEventType.RUN_START:
+            self._tts_active_run = None
+            self._tts_audio_started = False
+            self._pending_pipeline_ended_run = None
             if event.data and (tts_output := event.data.get("tts_output")):
                 # Get stream token early.
                 # If "tts_start_streaming" is True in INTENT_PROGRESS event, we
@@ -610,13 +631,20 @@ class ViewAssistSatelliteEntity(WyomingAssistSatellite, VASatelliteEntity):
                 self._is_tts_streaming = False
             return
         if event.type == assist_pipeline.PipelineEventType.RUN_END:
-            # Pipeline ended
+            # Pipeline ended; defer PipelineEnded until TTS AudioStart is sent
+            # so the satellite does not reopen the mic before playback begins.
             if self._client is not None:
-                self.config_entry.async_create_background_task(
-                    self.hass,
-                    self._client.write_event(PipelineEnded().event()),
-                    "send pipeline ended event",
-                )
+                if (
+                    self._tts_active_run == self._pipeline_run_count
+                    and not self._tts_audio_started
+                ):
+                    self._pending_pipeline_ended_run = self._pipeline_run_count
+                else:
+                    self.config_entry.async_create_background_task(
+                        self.hass,
+                        self._client.write_event(PipelineEnded().event()),
+                        "send pipeline ended event",
+                    )
         elif event.type == assist_pipeline.PipelineEventType.STT_END:
             # Speech-to-text transcript
             if event.data:
@@ -773,6 +801,30 @@ class ViewAssistSatelliteEntity(WyomingAssistSatellite, VASatelliteEntity):
             return
 
         self.tts_response_finished()
+
+    def _stream_tts(self, tts_result: Any) -> Coroutine[Any, Any, None]:
+        """Stream TTS audio, tracking start so PipelineEnded follows AudioStart."""
+        run_count = self._pipeline_run_count
+        client = self._client
+        self._tts_active_run = run_count
+        self._tts_audio_started = False
+
+        async def _run() -> None:
+            try:
+                await super(ViewAssistSatelliteEntity, self)._stream_tts(tts_result)
+            finally:
+                if self._tts_active_run == run_count:
+                    self._tts_active_run = None
+                if self._pending_pipeline_ended_run == run_count:
+                    self._pending_pipeline_ended_run = None
+                    if (
+                        self._client is client
+                        and client is not None
+                        and self._pipeline_run_count == run_count
+                    ):
+                        await client.write_event(PipelineEnded().event())
+
+        return _run()
 
     async def async_announce(self, announcement: AssistSatelliteAnnouncement) -> None:
         """Announce media on the satellite.
