@@ -243,6 +243,13 @@
                     "120": "2 minuter",
                     "300": "5 minuter"
                 }
+            },
+            "extra_logging": {
+                "name": "Extra enhetsloggning",
+                "state": {
+                    "none": "Ingen",
+                    "bt_proxy": "BT-proxy"
+                }
             }
         },
         "sensor": {

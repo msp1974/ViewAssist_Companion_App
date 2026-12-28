@@ -222,6 +222,13 @@
                     "120": "2 minuta",
                     "300": "5 minuta"
                 }
+            },
+            "extra_logging": {
+                "name": "Dodatno evidentiranje uređaja",
+                "state": {
+                    "none": "Ništa",
+                    "bt_proxy": "BT proksi"
+                }
             }
         },
         "sensor": {

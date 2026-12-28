@@ -70,6 +70,7 @@ async def async_setup_entry(
         WyomingSatelliteActivityTimeoutSelect(device),
         WyomingSatelliteScreenSaverTypeSelect(device),
         WyomingSatelliteScreenSaverIntervalSelect(device),
+        WyomingSatelliteExtraLoggingSelect(device),
         WyomingSatelliteScreenOrientationModeSelect(device),
         WyomingSatelliteAudioInputSelect(device),
         WyomingSatelliteAudioOutputSelect(device),
@@ -413,6 +414,21 @@ class WyomingSatelliteScreenSaverTypeSelect(BaseFeedbackSelectEntity):
     _restore_options = False
     # The app ignores a value it doesn't know, so more can be added here as the app gains them.
     _attr_options = ["black", "clock", "media_source", "media_source_clock"]
+
+
+class WyomingSatelliteExtraLoggingSelect(BaseFeedbackSelectEntity):
+    """Entity for which area the device does extra logging for (to trace a problem)."""
+
+    entity_description = SelectEntityDescription(
+        key="extra_logging",
+        translation_key="extra_logging",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        icon="mdi:text-box-search-outline",
+    )
+    _attr_default_option = "none"
+    _restore_options = False
+    # The app treats a value it doesn't know as none, so more areas can be added here as it gains them.
+    _attr_options = ["none", "bt_proxy"]
 
 
 class WyomingSatelliteScreenSaverIntervalSelect(BaseFeedbackSelectEntity):

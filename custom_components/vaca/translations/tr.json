@@ -230,6 +230,13 @@
                     "120": "2 dakika",
                     "300": "5 dakika"
                 }
+            },
+            "extra_logging": {
+                "name": "Ek cihaz günlüğü",
+                "state": {
+                    "none": "Yok",
+                    "bt_proxy": "BT Proxy"
+                }
             }
         },
         "sensor": {

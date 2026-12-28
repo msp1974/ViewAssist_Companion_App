@@ -9,6 +9,7 @@ import android.bluetooth.le.ScanSettings
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import com.msp1974.vacompanion.utils.ExtraLogging
 import timber.log.Timber
 
 /**
@@ -214,10 +215,11 @@ abstract class BleScanner(
 
     private val beaconLogged = HashMap<String, Long>()
 
-    // iBeacons (Apple manufacturer data starting 02 15) are logged at debug level, once a minute
-    // per device, so a missing beacon can be traced to Android (never logged here) or beyond it.
+    // With "Extra device logging" set to BT Proxy, iBeacons (Apple manufacturer data starting 02 15)
+    // are logged, once a minute per device, so a missing beacon can be traced to Android (never
+    // logged here) or beyond it.
     private fun logBeacon(result: ScanResult, data: ByteArray) {
-        if (!isIBeacon(data)) return
+        if (!ExtraLogging.isOn(ExtraLogging.BT_PROXY) || !isIBeacon(data)) return
         val now = System.currentTimeMillis()
         val address = result.device.address
         if (now - (beaconLogged[address] ?: 0L) < 60_000L) return

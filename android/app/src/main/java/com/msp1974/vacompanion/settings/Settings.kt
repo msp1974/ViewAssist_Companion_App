@@ -17,6 +17,7 @@ import com.msp1974.vacompanion.data.AvailableWakeSound
 import com.msp1974.vacompanion.sendspin.SeenServer
 import com.msp1974.vacompanion.sendspin.SeenServers
 import com.msp1974.vacompanion.ui.screensaver.ScreenSaverType
+import com.msp1974.vacompanion.utils.ExtraLogging
 import com.msp1974.vacompanion.utils.Event
 import timber.log.Timber
 import com.msp1974.vacompanion.utils.EventNotifier
@@ -753,6 +754,7 @@ class APPConfig @Inject constructor(val context: Context) {
         settings["screen_saver_images"]?.jsonArray?.let { images -> screenSaverImages = images.map { it.jsonPrimitive.content } }
         settings["screen_saver_interval"]?.jsonPrimitive?.intOrNull?.let { screenSaverInterval = it }
         settings["screen_saver_type"]?.jsonPrimitive?.contentOrNull?.let { screenSaverType = ScreenSaverType.normalise(it) }
+        settings["extra_logging"]?.jsonPrimitive?.contentOrNull?.let { ExtraLogging.select(it) }
         settings["screen_saver_on_inactive"]?.jsonPrimitive?.booleanOrNull?.let { screenSaverOnInactive = it }
         settings["screen_saver"]?.jsonPrimitive?.booleanOrNull?.let { saver ->
             if (!startSettingsApplied && saver && !screenSaver) {

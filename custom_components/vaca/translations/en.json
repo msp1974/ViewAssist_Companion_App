@@ -311,6 +311,13 @@
                     "120": "2 minutes",
                     "300": "5 minutes"
                 }
+            },
+            "extra_logging": {
+                "name": "Extra device logging",
+                "state": {
+                    "none": "None",
+                    "bt_proxy": "BT Proxy"
+                }
             }
         },
         "sensor": {

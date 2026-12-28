@@ -275,6 +275,13 @@
                     "120": "2 Minuten",
                     "300": "5 Minuten"
                 }
+            },
+            "extra_logging": {
+                "name": "Zusätzliche Geräteprotokollierung",
+                "state": {
+                    "none": "Keine",
+                    "bt_proxy": "BT-Proxy"
+                }
             }
         },
         "sensor": {
