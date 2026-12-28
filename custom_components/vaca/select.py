@@ -451,10 +451,12 @@ class WyomingSatelliteScreenSaverMediaSelect(
 ):
     """Entity for the media source folder the Media Source screen savers show pictures from.
 
-    The options are the folders of every Home Assistant media source that has some (a photo
-    library album, a local media folder...), found when Home Assistant starts and every few hours. The
-    device is sent signed addresses of some of the pictures in the chosen folder, refreshed every
-    hour, so it needs no access to the media source itself.
+    The options are the media sources that hold pictures (my media, AI generated images, images,
+    uploaded images, and Immich if it is installed) and the folders in them (an album, a media
+    folder...). The sources are listed as soon as the entity is added and the folders in them once
+    Home Assistant has started, then every few hours. The device is sent signed addresses of some of
+    the pictures in the chosen folder, refreshed every hour, so it needs no access to the media
+    source itself.
     """
 
     entity_description = SelectEntityDescription(
@@ -475,14 +477,17 @@ class WyomingSatelliteScreenSaverMediaSelect(
         # What was chosen (a title from the folders), kept even if the folders haven't been
         # listed yet or the source is not there for now.
         self._selected: str | None = None
+        # Whether the folders inside the sources have been listed (not just the sources).
+        self._deep = False
         self._busy = asyncio.Lock()
 
     @property
     def options(self) -> list[str]:
-        """The folders found, or just the chosen one until they have been."""
-        if self._folders:
-            return list(self._folders)
-        return [self._selected] if self._selected else []
+        """The folders found, with the chosen one even if it hasn't been found (yet)."""
+        options = list(self._folders)
+        if self._selected and self._selected not in options:
+            options.append(self._selected)
+        return options
 
     @property
     def current_option(self) -> str | None:
@@ -497,9 +502,14 @@ class WyomingSatelliteScreenSaverMediaSelect(
         if state is not None and state.state not in (STATE_UNKNOWN, STATE_UNAVAILABLE):
             self._selected = state.state
 
-        # Not chosen: the device has no pictures.
-        self._device.set_custom_setting(self._SETTING, [], send_to_device=False)
+        # Not chosen: the device has no pictures. (When something is chosen the device keeps the
+        # pictures it has until new ones are ready.)
+        if not self._selected:
+            self._device.set_custom_setting(self._SETTING, [], send_to_device=False)
 
+        # The sources themselves are listed at once (one quick call), so the select is usable
+        # straight away; the folders inside them follow once Home Assistant has started.
+        self._run(self._async_refresh(deep=False))
         self.async_on_remove(async_at_started(self.hass, self._async_started))
         self.async_on_remove(
             async_track_time_interval(
@@ -513,14 +523,14 @@ class WyomingSatelliteScreenSaverMediaSelect(
         )
 
     async def _async_started(self, _hass: HomeAssistant) -> None:
-        """Home Assistant has started (so the media sources have): list the folders."""
-        self._run(self._async_refresh(folders=True))
+        """Home Assistant has started (so the media sources have): list the folders in them."""
+        self._run(self._async_refresh(deep=True))
 
     async def _async_folders_timer(self, _now: Any) -> None:
-        self._run(self._async_refresh(folders=True))
+        self._run(self._async_refresh(deep=True))
 
     async def _async_images_timer(self, _now: Any) -> None:
-        self._run(self._async_refresh(folders=False))
+        self._run(self._async_refresh(deep=None))
 
     def _run(self, coro: Any) -> None:
         """Run something in the background so a slow media source never holds anything up."""
@@ -530,24 +540,38 @@ class WyomingSatelliteScreenSaverMediaSelect(
         """Select a folder."""
         self._selected = option
         self.async_write_ha_state()
-        self._run(self._async_refresh(folders=False))
+        self._run(self._async_refresh(deep=None))
 
-    async def _async_refresh(self, folders: bool) -> None:
-        """List the folders (if asked) and send the device pictures from the chosen one."""
+    async def _async_refresh(self, deep: bool | None) -> None:
+        """List the folders (deep or not; None leaves them) and send the device pictures."""
         async with self._busy:
-            if folders:
-                found = await async_list_folders(self.hass)
+            if deep is not None:
+                found = await async_list_folders(self.hass, deep=deep)
                 if found:
                     self._folders = found
+                    self._deep = deep or self._deep
                     self.async_write_ha_state()
 
-            urls: list[str] = []
-            if self._selected and (media_id := self._folders.get(self._selected)):
-                urls = await async_get_image_urls(self.hass, media_id)
-                if not urls:
+            if not self._selected:
+                self._device.set_custom_setting(self._SETTING, [])
+                return
+            media_id = self._folders.get(self._selected)
+            if media_id is None:
+                # Not found yet (the folders inside the sources are still being listed): leave the
+                # device with the pictures it has. Once they have all been listed and it is still not
+                # there, the folder is gone.
+                if self._deep:
                     _LOGGER.warning(
-                        "No pictures found in %s for the screen saver", self._selected
+                        "The screen saver folder %s is not in the media sources any more",
+                        self._selected,
                     )
+                    self._device.set_custom_setting(self._SETTING, [])
+                return
+            urls = await async_get_image_urls(self.hass, media_id)
+            if not urls:
+                _LOGGER.warning(
+                    "No pictures found in %s for the screen saver", self._selected
+                )
             self._device.set_custom_setting(self._SETTING, urls)
 
 
