@@ -36,7 +36,7 @@ import timber.log.Timber
 /**
  * A slideshow of the pictures in [images] (addresses Home Assistant sends, from the media source
  * folder chosen there), each fading into the next and drifting slowly (which also keeps the screen
- * from burning in), with a small moving clock over them if [showClock].
+ * from burning in), with the time and date in the bottom left corner if [showClock].
  *
  * Until the first picture has loaded the screen is black. With no pictures, or none that can be
  * downloaded, it shows the clock, and tries again every minute. A new list starts it again.
@@ -97,7 +97,7 @@ fun MediaSourceSlideshow(night: Boolean, showClock: Boolean, images: List<String
                 }
             }
             if (night) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
-            if (showClock) ClockScreenSaver(night, small = true)
+            if (showClock) CornerClock(night)
         }
     }
 }

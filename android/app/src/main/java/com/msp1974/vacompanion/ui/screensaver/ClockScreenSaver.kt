@@ -27,6 +27,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import java.text.SimpleDateFormat
@@ -37,10 +42,10 @@ import kotlinx.coroutines.delay
 
 /**
  * The time and date, moved to a new place every minute (see [ClockPlacement]) and dimmed at night.
- * The time is shown the way the device is set (12 or 24 hour). [small] is for over photos.
+ * The time is shown the way the device is set (12 or 24 hour).
  */
 @Composable
-fun ClockScreenSaver(night: Boolean, small: Boolean = false) {
+fun ClockScreenSaver(night: Boolean) {
     val context = LocalContext.current
     val density = LocalDensity.current
     val is24Hour = remember { DateFormat.is24HourFormat(context) }
@@ -77,7 +82,7 @@ fun ClockScreenSaver(night: Boolean, small: Boolean = false) {
         val boxW = with(density) { maxWidth.roundToPx() }
         val boxH = with(density) { maxHeight.roundToPx() }
         // The time's size follows the screen, so it is as big as it can be without leaving it.
-        val timeSize: TextUnit = with(density) { (minOf(boxW * 0.2f, boxH * 0.3f) * (if (small) 0.4f else 1f)).toSp() }
+        val timeSize: TextUnit = with(density) { minOf(boxW * 0.2f, boxH * 0.3f).toSp() }
         val freeX = (boxW - size.x).coerceAtLeast(0)
         val freeY = (boxH - size.y).coerceAtLeast(0)
 
@@ -99,6 +104,60 @@ fun ClockScreenSaver(night: Boolean, small: Boolean = false) {
                 color = colour,
                 fontSize = (timeSize.value / 4f).sp,
                 textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+/**
+ * The time and date over a picture: left aligned in the bottom left corner of the screen, and
+ * kept there (the picture changes, so nothing is on the screen long enough to burn in). A shadow
+ * keeps it readable on light pictures, and it is dimmer at night.
+ */
+@Composable
+fun CornerClock(night: Boolean) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val is24Hour = remember { DateFormat.is24HourFormat(context) }
+    val locale = remember { Locale.getDefault() }
+    val timeFormat = remember {
+        SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, if (is24Hour) "Hm" else "hm"), locale)
+    }
+    val dateFormat = remember {
+        SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM"), locale)
+    }
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(60_000L - now % 60_000L + 50L)
+        }
+    }
+
+    val level = ClockPlacement.brightness(night)
+    val colour = Color(red = level, green = level, blue = level)
+    val shadow = Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 2f), 8f)
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val timeSize: TextUnit = with(density) { minOf(maxWidth.toPx() * 0.08f, maxHeight.toPx() * 0.12f).toSp() }
+        Column(
+            horizontalAlignment = Alignment.Start,
+            modifier = Modifier.align(Alignment.BottomStart).padding(start = 32.dp, bottom = 24.dp)
+        ) {
+            Text(
+                text = timeFormat.format(Date(now)),
+                color = colour,
+                fontSize = timeSize,
+                fontWeight = FontWeight.Light,
+                textAlign = TextAlign.Start,
+                style = TextStyle(shadow = shadow),
+            )
+            Text(
+                text = dateFormat.format(Date(now)),
+                color = colour,
+                fontSize = (timeSize.value / 3f).sp,
+                textAlign = TextAlign.Start,
+                style = TextStyle(shadow = shadow),
             )
         }
     }
