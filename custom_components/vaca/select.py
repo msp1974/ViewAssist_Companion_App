@@ -176,12 +176,15 @@ class BaseSelectEntity(VASatelliteEntity, SelectEntity, restore_state.RestoreEnt
     # (so they are there before it has reported). Selects with a fixed list set this False, so a
     # change to the list in a new version isn't hidden by the old one.
     _restore_options = True
+    # Selects that must always start at their default (not the value they had before a restart)
+    # set this False.
+    _restore_value = True
 
     async def async_added_to_hass(self) -> None:
         """When entity is added to Home Assistant."""
         await super().async_added_to_hass()
 
-        state = await self.async_get_last_state()
+        state = await self.async_get_last_state() if self._restore_value else None
         attributes = state.attributes if state else {}
         # Restore available options
         if self._restore_options and (stored_options := attributes.get("options")):
@@ -427,6 +430,8 @@ class WyomingSatelliteExtraLoggingSelect(BaseFeedbackSelectEntity):
     )
     _attr_default_option = "none"
     _restore_options = False
+    # Extra logging is for tracing a problem, so it always starts off after a restart.
+    _restore_value = False
     # The app treats a value it doesn't know as none, so more areas can be added here as it gains them.
     _attr_options = ["none", "bt_proxy"]
 
