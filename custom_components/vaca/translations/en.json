@@ -130,7 +130,7 @@
                 }
             },
             "screen_saver_media": {
-                "name": "Screen saver folder"
+                "name": "Screen saver media source"
             }
         },
         "number": {
