@@ -26,6 +26,8 @@ _LOGGER = logging.getLogger(__name__)
 # The most folders offered, and how deep (the root's children are depth 1; a photo library's
 # albums are typically 4 down).
 MAX_FOLDERS = 150
+# The most folders looked in when listing (so a huge media library can't take for ever).
+MAX_VISITS = 300
 MAX_DEPTH = 4
 # How many pictures are sent to the device, out of how many are looked at to choose them.
 MAX_IMAGES = 40
@@ -56,22 +58,30 @@ async def _browse(hass: HomeAssistant, media_content_id: str | None) -> BrowseMe
 
 
 async def async_list_folders(hass: HomeAssistant) -> dict[str, str]:
-    """List the folders of every media source that can be browsed.
+    """List the folders of every media source that have pictures in them.
 
     Returns a title (a path such as "Photos / Home / albums / Holiday") for each folder's
-    media content id, in the order found. A folder with nothing in it is left out. Titles are made
-    unique.
+    media content id, in the order found. A folder is only listed if it holds a picture the
+    device can show, directly or in a folder inside it (up to MAX_DEPTH down), so sources of
+    music, radio, speech and the like are left out. Titles are made unique.
     """
     folders: dict[str, str] = {}
     used: set[str] = set()
+    visited = 0
 
-    async def walk(media_content_id: str | None, path: list[str], depth: int) -> None:
-        if len(folders) >= MAX_FOLDERS:
-            return
+    async def walk(media_content_id: str | None, path: list[str], depth: int) -> bool:
+        """Walk a folder; return whether it has pictures."""
+        nonlocal visited
+        if visited >= MAX_VISITS:
+            return False
+        visited += 1
         item = await _browse(hass, media_content_id)
         if item is None or not item.children:
-            return
-        children = item.children
+            return False
+
+        # Keep the order of the folders (the folder before the ones inside it), and drop it again
+        # if nothing in it turns out to be a picture.
+        title = None
         if media_content_id is not None:
             title = " / ".join(path)
             unique = title
@@ -80,15 +90,23 @@ async def async_list_folders(hass: HomeAssistant) -> dict[str, str]:
                 unique = f"{title} ({number})"
                 number += 1
             used.add(unique)
-            folders[unique] = media_content_id
-        if depth >= MAX_DEPTH:
-            return
-        for child in children:
-            if child.can_expand and child.media_content_id:
-                await walk(child.media_content_id, [*path, str(child.title)], depth + 1)
+            title = unique
+            folders[title] = media_content_id
+
+        has_pictures = any(_is_image(child) for child in item.children)
+        if depth < MAX_DEPTH:
+            for child in item.children:
+                if child.can_expand and child.media_content_id:
+                    if await walk(child.media_content_id, [*path, str(child.title)], depth + 1):
+                        has_pictures = True
+
+        if title is not None and not has_pictures:
+            del folders[title]
+            used.discard(title)
+        return has_pictures
 
     await walk(None, [], 0)
-    return folders
+    return dict(list(folders.items())[:MAX_FOLDERS])
 
 
 async def async_get_image_urls(hass: HomeAssistant, media_content_id: str) -> list[str]:
