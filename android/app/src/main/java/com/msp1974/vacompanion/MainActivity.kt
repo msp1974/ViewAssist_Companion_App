@@ -45,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.msp1974.vacompanion.ui.screensaver.ScreenSaverType
+import com.msp1974.vacompanion.utils.LogRedaction
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.core.net.toUri
@@ -798,7 +799,7 @@ class MainActivity : AppCompatActivity(), EventListener, ComponentCallbacks2 {
                     else -> consumed = false
                 }
                 if (consumed) {
-                    Timber.d("MainActivity - Setting: ${event.eventName} - ${event.newValue}")
+                    Timber.d("MainActivity - Setting: ${event.eventName} - ${LogRedaction.redact(event.newValue.toString())}")
                 }
             }
 
@@ -828,7 +829,7 @@ class MainActivity : AppCompatActivity(), EventListener, ComponentCallbacks2 {
                 else -> consumed = false
             }
             if (consumed) {
-                Timber.d("MainActivity - Event: ${event.eventName} - ${event.newValue}")
+                Timber.d("MainActivity - Event: ${event.eventName} - ${LogRedaction.redact(event.newValue.toString())}")
             }
         }
     }

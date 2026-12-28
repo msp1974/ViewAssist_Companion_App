@@ -22,6 +22,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
+import com.msp1974.vacompanion.utils.LogRedaction
 import timber.log.Timber
 import java.time.Instant
 import java.time.format.DateTimeFormatter
@@ -246,7 +247,7 @@ class SatelliteCustomEventHandler(
             else -> consumed = false
         }
         if (consumed) {
-            Timber.d("Event: ${event.eventName} - ${event.newValue}")
+            Timber.d("Event: ${event.eventName} - ${LogRedaction.redact(event.newValue.toString())}")
         }
     }
 }

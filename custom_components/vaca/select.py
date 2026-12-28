@@ -179,6 +179,10 @@ class BaseSelectEntity(VASatelliteEntity, SelectEntity, restore_state.RestoreEnt
     _attr_current_option = None
     _attr_default_option = None
     _attr_options = []
+    # Selects whose options come from the device or Home Assistant keep the list they had last time
+    # (so they are there before it has reported). Selects with a fixed list set this False, so a
+    # change to the list in a new version isn't hidden by the old one.
+    _restore_options = True
 
     async def async_added_to_hass(self) -> None:
         """When entity is added to Home Assistant."""
@@ -187,7 +191,7 @@ class BaseSelectEntity(VASatelliteEntity, SelectEntity, restore_state.RestoreEnt
         state = await self.async_get_last_state()
         attributes = state.attributes if state else {}
         # Restore available options
-        if stored_options := attributes.get("options"):
+        if self._restore_options and (stored_options := attributes.get("options")):
             self._attr_options = stored_options
 
         if state is not None and state.state in self.options:
@@ -391,6 +395,7 @@ class WyomingSatelliteActivityTimeoutSelect(BaseFeedbackSelectEntity):
         icon="mdi:timer-outline",
     )
     _attr_default_option = "60"
+    _restore_options = False
     # Seconds; 0 means never go off.
     _attr_options = ["0", "15", "30", "60", "120", "300", "600", "1200", "1800", "2700", "3600"]
 
@@ -413,6 +418,7 @@ class WyomingSatelliteScreenSaverTypeSelect(BaseFeedbackSelectEntity):
         icon="mdi:monitor-star",
     )
     _attr_default_option = "black"
+    _restore_options = False
     # The app ignores a value it doesn't know, so more can be added here as the app gains them.
     _attr_options = ["black", "clock", "media_source", "media_source_clock"]
 
@@ -427,6 +433,7 @@ class WyomingSatelliteScreenSaverIntervalSelect(BaseFeedbackSelectEntity):
         icon="mdi:image-multiple",
     )
     _attr_default_option = "30"
+    _restore_options = False
     # Seconds.
     _attr_options = ["10", "15", "30", "60", "120", "300"]
 
