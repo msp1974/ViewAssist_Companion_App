@@ -6,6 +6,7 @@ import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import timber.log.Timber
@@ -184,6 +185,7 @@ abstract class BleScanner(
     private fun handleResult(result: ScanResult) {
         val raw = result.scanRecord?.bytes ?: return
         val data = trimPadding(raw)
+        logBeacon(result, data)
         val address = try {
             BleAddress.toLong(result.device.address)
         } catch (_: Exception) {
@@ -209,6 +211,24 @@ abstract class BleScanner(
     }
 
     private val flushRunnable = Runnable { flush() }
+
+    private val beaconLogged = HashMap<String, Long>()
+
+    // iBeacons (Apple manufacturer data starting 02 15) are logged at debug level, once a minute
+    // per device, so a missing beacon can be traced to Android (never logged here) or beyond it.
+    private fun logBeacon(result: ScanResult, data: ByteArray) {
+        if (!isIBeacon(data)) return
+        val now = System.currentTimeMillis()
+        val address = result.device.address
+        if (now - (beaconLogged[address] ?: 0L) < 60_000L) return
+        beaconLogged[address] = now
+        Timber.d(
+            "Bluetooth proxy: iBeacon from $address rssi=${result.rssi} connectable=" +
+                "${if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) result.isConnectable else "?"} " +
+                "legacy=${if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) result.isLegacy else "?"} " +
+                "length=${data.size}"
+        )
+    }
 
     private var lastWatchdogCount = 0L
 
@@ -263,10 +283,13 @@ abstract class BleScanner(
         // filter, so the blank one lets every beacon through. Android 14+ does not count blank
         // filters when deciding whether a scan is filtered, so a second, non-empty one is needed;
         // no device is expected to match it.
-        private val SCAN_FILTERS = listOf(
+        // Lazy: building a ScanFilter needs Android, and the helpers below are used in unit tests.
+        private val SCAN_FILTERS by lazy {
+            listOf(
             ScanFilter.Builder().build(),
             ScanFilter.Builder().setDeviceName("vaca-keep-scanning").build(),
-        )
+            )
+        }
 
         private const val WATCHDOG_MS = 30_000L
         // Android's limit is 30 minutes up to Android 13 and 10 minutes from Android 14.
@@ -281,6 +304,21 @@ abstract class BleScanner(
         // Android does not expose the address type before API 36; public is what Home Assistant
         // assumes when none is given, and Android resolves the real type from its scan cache.
         private const val ADDRESS_TYPE_PUBLIC = 0
+
+        /** Whether the advertisement has Apple iBeacon data (manufacturer 0x004C, type 02 15). */
+        fun isIBeacon(data: ByteArray): Boolean {
+            var i = 0
+            while (i < data.size) {
+                val len = data[i].toInt() and 0xFF
+                if (len == 0) return false
+                if (len >= 5 && i + 5 < data.size && data[i + 1] == 0xFF.toByte() &&
+                    data[i + 2] == 0x4C.toByte() && data[i + 3] == 0x00.toByte() &&
+                    data[i + 4] == 0x02.toByte() && data[i + 5] == 0x15.toByte()
+                ) return true
+                i += len + 1
+            }
+            return false
+        }
 
         /**
          * Android returns the advertisement and scan response concatenated and zero padded.
