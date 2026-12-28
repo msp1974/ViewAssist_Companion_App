@@ -38,6 +38,9 @@ import timber.log.Timber
  * folder chosen there), each fading into the next and drifting slowly (which also keeps the screen
  * from burning in), with the time and date in the bottom left corner if [showClock].
  *
+ * In night mode there are no pictures: the screen is black, with the moving clock if [showClock]
+ * (nothing is downloaded either).
+ *
  * Until the first picture has loaded the screen is black. With no pictures, or none that can be
  * downloaded, it shows the clock, and tries again every minute. A new list starts it again.
  */
@@ -46,6 +49,15 @@ fun MediaSourceSlideshow(night: Boolean, showClock: Boolean, images: List<String
     val metrics = LocalContext.current.resources.displayMetrics
     var photo by remember(images) { mutableStateOf<Bitmap?>(null) }
     var unavailable by remember(images) { mutableStateOf(images.isEmpty()) }
+
+    // Night: black, and the clock if wanted. Done after the state above so the slideshow starts afresh
+    // when night mode ends.
+    if (night) {
+        Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+            if (showClock) ClockScreenSaver(night = true)
+        }
+        return
+    }
 
     LaunchedEffect(images) {
         if (images.isEmpty()) {
@@ -78,7 +90,7 @@ fun MediaSourceSlideshow(night: Boolean, showClock: Boolean, images: List<String
 
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
         if (unavailable && photo == null) {
-            ClockScreenSaver(night)
+            ClockScreenSaver(night = false)
         } else {
             Crossfade(targetState = photo, animationSpec = tween(1500), label = "photo") { bitmap ->
                 if (bitmap != null) {
@@ -96,8 +108,7 @@ fun MediaSourceSlideshow(night: Boolean, showClock: Boolean, images: List<String
                     )
                 }
             }
-            if (night) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
-            if (showClock) CornerClock(night)
+            if (showClock) CornerClock(night = false)
         }
     }
 }
