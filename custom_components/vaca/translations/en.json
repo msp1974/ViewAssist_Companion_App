@@ -299,7 +299,7 @@
                 }
             },
             "screen_saver_interval": {
-                "name": "Photo time",
+                "name": "Screen saver photo time",
                 "state": {
                     "10": "10 seconds",
                     "15": "15 seconds",

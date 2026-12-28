@@ -263,7 +263,7 @@
                 }
             },
             "screen_saver_interval": {
-                "name": "Fotodauer",
+                "name": "Bildschirmschoner-Fotodauer",
                 "state": {
                     "10": "10 Sekunden",
                     "15": "15 Sekunden",

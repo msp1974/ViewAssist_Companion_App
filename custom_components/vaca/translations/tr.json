@@ -218,7 +218,7 @@
                 }
             },
             "screen_saver_interval": {
-                "name": "Fotoğraf süresi",
+                "name": "Ekran koruyucu fotoğraf süresi",
                 "state": {
                     "10": "10 saniye",
                     "15": "15 saniye",

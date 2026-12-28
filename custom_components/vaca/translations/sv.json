@@ -231,7 +231,7 @@
                 }
             },
             "screen_saver_interval": {
-                "name": "Fototid",
+                "name": "Skärmsläckarens fototid",
                 "state": {
                     "10": "10 sekunder",
                     "15": "15 sekunder",

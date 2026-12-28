@@ -210,7 +210,7 @@
                 }
             },
             "screen_saver_interval": {
-                "name": "Vreme fotografije",
+                "name": "Vreme fotografije čuvara ekrana",
                 "state": {
                     "10": "10 sekundi",
                     "15": "15 sekundi",

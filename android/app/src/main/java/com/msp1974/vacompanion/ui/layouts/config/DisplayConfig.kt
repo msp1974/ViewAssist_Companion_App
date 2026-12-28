@@ -66,7 +66,7 @@ fun displayConfig(vm: VAViewModel): ConfigSection {
                     ScreenSaverType.MEDIA_SOURCE_CLOCK to "Media source pictures with clock",
                 ).map { ConfigOption(it.first, it.second) },
                 get = { c.screenSaverType }, set = { c.screenSaverType = it }),
-            ConfigItem.Options(SCREEN, "Photo time", "How long each photo shows",
+            ConfigItem.Options(SCREEN, "Screen saver photo time", "How long each photo shows",
                 Icons.Default.Timer, key = "screen_saver_interval",
                 options = listOf("10", "15", "30", "60", "120", "300").map {
                     ConfigOption(it, if (it.toInt() < 60) "$it seconds" else "${it.toInt() / 60} minute" + if (it.toInt() >= 120) "s" else "")
