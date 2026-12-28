@@ -1,9 +1,9 @@
 """Pictures for the Media Source screen savers.
 
-The media sources that hold pictures (see ALLOWED_SOURCES: my media, AI generated images, images,
-uploaded images and Immich if it is installed) are listed for a select entity, and the pictures in
-the chosen folder are turned into signed addresses that the device downloads from Home Assistant,
-so the device needs no key or other access of its own to the source.
+The media sources and folders that hold pictures (every media source except cameras, radio and
+speech) are listed for a select entity, and the pictures in the chosen folder are turned into signed
+addresses that the device downloads from Home Assistant, so the device needs no key or other access
+of its own to the source.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import random
+from collections.abc import Callable
 from typing import Any
 
 from homeassistant.components import media_source
@@ -23,19 +24,15 @@ from homeassistant.exceptions import HomeAssistantError
 
 _LOGGER = logging.getLogger(__name__)
 
-# The media sources that are offered, in this order. Only ones that hold pictures: there is no
-# need to look inside them to find that out (which is what made the list slow), and sources of
-# music, radio, speech and camera streams are left out.
-#   media_source = "My media" (the media folders), ai_task = AI generated images,
-#   image = image entities, image_upload = uploaded images, immich = the Immich integration.
-ALLOWED_SOURCES = ("media_source", "ai_task", "image", "image_upload", "immich")
+# Media sources that are never looked in: streams of cameras, radio and speech, which have no
+# pictures to show (and can be slow or endless to browse).
+EXCLUDED_SOURCES = ("camera", "radio_browser", "tts")
 # The most folders offered.
 MAX_FOLDERS = 200
-# How far down folders are looked in (the sources are depth 1). Folders at depth MAX_BROWSE_DEPTH + 1
-# are offered but not opened, so a big album is never loaded just to list it.
-MAX_BROWSE_DEPTH = 3
-# The most folders opened when listing, so a big media library can't keep it busy for long.
-MAX_VISITS = 80
+# How many folder levels are looked in under each media source for pictures.
+MAX_BROWSE_DEPTH = 5
+# The most folders opened when listing in total, so a huge library can't keep it busy for ever.
+MAX_VISITS = 400
 # How many pictures are sent to the device, out of how many are looked at to choose them.
 MAX_IMAGES = 40
 MAX_CANDIDATES = 300
@@ -70,28 +67,41 @@ async def _browse(hass: HomeAssistant, media_content_id: str | None) -> BrowseMe
         return None
 
 
-async def async_list_folders(hass: HomeAssistant, deep: bool = True) -> dict[str, str]:
-    """List the folders of the media sources that hold pictures.
+async def async_list_folders(
+    hass: HomeAssistant,
+    on_source: Callable[[dict[str, str]], None] | None = None,
+) -> dict[str, str]:
+    """List the folders of the media sources that have pictures in them.
 
-    Returns a title (a path such as "Immich / Home / albums / Holiday") for each folder's media
-    content id, in the order found. With deep False only the sources themselves are listed, which
-    takes one quick call; the folders inside them are added with deep True, opening a limited number
-    of folders and yielding between them so Home Assistant is never held up. Titles are unique.
+    Every media source is looked in except EXCLUDED_SOURCES, down MAX_BROWSE_DEPTH levels. A
+    source or folder is only listed if it holds a picture the device can show, directly or in a
+    folder inside it. Returns a title (a path such as "Immich / Home / albums / Holiday") for each
+    folder's media content id, in the order found, with unique titles. The sources are looked at one
+    after another, yielding between folders so Home Assistant is never held up, and [on_source] is
+    called with everything found so far after each one, so a select can fill up as it goes.
     """
     root = await _browse(hass, None)
     if root is None or not root.children:
         return {}
 
-    sources = {
-        _source_domain(child.media_content_id): child
-        for child in root.children
-        if _source_domain(child.media_content_id) in ALLOWED_SOURCES
-    }
     folders: dict[str, str] = {}
     used: set[str] = set()
-    visits = 0
+    visited = 0
 
-    def add(path: list[str], media_content_id: str) -> None:
+    async def walk(media_content_id: str, path: list[str], depth: int, found: dict[str, str]) -> bool:
+        """Walk a folder; return whether it has pictures."""
+        nonlocal visited
+        if visited >= MAX_VISITS:
+            return False
+        visited += 1
+        # Let anything else waiting get on with it between folders.
+        await asyncio.sleep(0)
+        item = await _browse(hass, media_content_id)
+        if item is None or not item.children:
+            return False
+
+        # Keep the order of the folders (the folder before the ones inside it), and drop it again
+        # if nothing in it turns out to be a picture.
         title = " / ".join(path)
         unique = title
         number = 2
@@ -99,34 +109,31 @@ async def async_list_folders(hass: HomeAssistant, deep: bool = True) -> dict[str
             unique = f"{title} ({number})"
             number += 1
         used.add(unique)
-        folders[unique] = media_content_id
+        found[unique] = media_content_id
 
-    async def walk(media_content_id: str, path: list[str], depth: int) -> None:
-        nonlocal visits
-        if depth > MAX_BROWSE_DEPTH or visits >= MAX_VISITS:
-            return
-        visits += 1
-        # Let anything else waiting get on with it between folders.
-        await asyncio.sleep(0)
-        item = await _browse(hass, media_content_id)
-        if item is None or not item.children:
-            return
-        for child in item.children:
-            if len(folders) >= MAX_FOLDERS:
-                return
-            if child.can_expand and child.media_content_id:
-                child_path = [*path, str(child.title)]
-                add(child_path, child.media_content_id)
-                await walk(child.media_content_id, child_path, depth + 1)
+        has_pictures = any(_is_image(child) for child in item.children)
+        if depth < MAX_BROWSE_DEPTH:
+            for child in item.children:
+                if child.can_expand and child.media_content_id:
+                    if await walk(child.media_content_id, [*path, str(child.title)], depth + 1, found):
+                        has_pictures = True
 
-    for domain in ALLOWED_SOURCES:
-        if (child := sources.get(domain)) is None or not child.media_content_id:
+        if not has_pictures:
+            del found[unique]
+            used.discard(unique)
+        return has_pictures
+
+    for source in root.children:
+        if not source.media_content_id or not source.can_expand:
             continue
-        path = [str(child.title)]
-        add(path, child.media_content_id)
-        if deep:
-            await walk(child.media_content_id, path, 1)
-    return folders
+        if _source_domain(source.media_content_id) in EXCLUDED_SOURCES:
+            continue
+        found: dict[str, str] = {}
+        await walk(source.media_content_id, [str(source.title)], 1, found)
+        folders.update(found)
+        if found and on_source is not None:
+            on_source(dict(list(folders.items())[:MAX_FOLDERS]))
+    return dict(list(folders.items())[:MAX_FOLDERS])
 
 
 async def async_get_image_urls(hass: HomeAssistant, media_content_id: str) -> list[str]:
