@@ -79,3 +79,4 @@ venv.bak/
 custom_components/.DS_Store
 android/.claude/commands/*
 tools/*
+scripts/*
