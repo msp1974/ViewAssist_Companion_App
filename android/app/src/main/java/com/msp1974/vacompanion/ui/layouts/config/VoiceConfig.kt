@@ -12,7 +12,13 @@ fun voiceConfig(vm: VAViewModel): ConfigSection {
         "Voice Assistant", Icons.Default.Mic, listOf(
             ConfigItem.Options(WAKE, "Detection engine", null, Icons.Default.Memory,
                 key = "wake_word_engine",
-                options = friendlyOptions("microwakeword", "openwakeword", "openwakeword_rt"),
+                optionsProvider = {
+                    val engines = mutableListOf("microwakeword", "openwakeword", "openwakeword_rt")
+                    if (!c.availableWakeWords?.get("PRYON").isNullOrEmpty()) {
+                        engines.add("pryon")
+                    }
+                    friendlyOptions(*engines.toTypedArray())
+                },
                 get = { c.wakeWordEngine }, set = { c.wakeWordEngine = it }),
             ConfigItem.Options(WAKE, "Wake word", "Choices depend on the detection engine", Icons.Default.RecordVoiceOver,
                 key = "wake_word",

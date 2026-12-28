@@ -122,6 +122,7 @@ abstract class SatelliteWakeWorkHandler(
                     when (config.wakeWordEngine) {
                         "openwakeword" -> WakeWordEngineModel.OPENWAKEWORD
                         "openwakeword_rt" -> WakeWordEngineModel.OPENWAKEWORD_RT
+                        "pryon" -> WakeWordEngineModel.PRYON
                         else -> WakeWordEngineModel.MICROWAKEWORD
                     },
                     microphone.frames
